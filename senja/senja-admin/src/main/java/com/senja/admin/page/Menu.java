@@ -16,6 +16,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import javafx.stage.FileChooser;
+
 public class Menu implements Page {
 
     private static final ObjectMapper M=new ObjectMapper();
@@ -71,12 +78,7 @@ public class Menu implements Page {
         t.getStyleClass().add("tile"); t.setPrefWidth(190);
         StackPane imgW=new StackPane();
         imgW.getStyleClass().add("tile-img-wrap"); imgW.setPrefSize(180,135);
-        ImageView iv=new ImageView();
-        try{ iv.setImage(new Image(Ui.str(p.get("gambar")),180,135,true,true,true)); }catch(Exception ignore){}
-        iv.setFitWidth(180); iv.setFitHeight(135); iv.setPreserveRatio(false);
-        Rectangle clip=new Rectangle(180,135); clip.setArcWidth(14); clip.setArcHeight(14);
-        iv.setClip(clip);
-        imgW.getChildren().add(iv);
+        imgW.getChildren().add(Ui.imgRounded(p.get("gambar"),180,135,14));
         if(!"aktif".equals(Ui.str(p.get("status")))){
             Label st=new Label("nonaktif");
             st.getStyleClass().addAll("bdg","bdg-mut");
@@ -125,10 +127,13 @@ public class Menu implements Page {
     }
 
     /* ================= FORM ================= */
+    /* gambar terpilih (JPEG terkompresi) — null = tidak ada gambar */
+    private byte[] gambarPilih=null;
+
     private void form(Map<String,Object> p){
         final boolean edit=p!=null;
         final TextField nama=Ui.tf(edit?Ui.str(p.get("nama")):"");
-        final TextField gambar=Ui.tf(edit?Ui.str(p.get("gambar")):"");
+        gambarPilih=edit&&p.get("gambar") instanceof byte[] b?b:null;
         final TextField harga=Ui.tf(edit?String.valueOf(Ui.lng(p.get("harga"))):"");
         final ComboBox<String> status=Ui.combo("aktif","nonaktif");
         if(edit) status.getSelectionModel().select(Ui.str(p.get("status")));
@@ -208,7 +213,44 @@ public class Menu implements Page {
             var g=Ui.grid();
             Ui.frow(g,0,"Nama Menu",nama);
             Ui.frow(g,1,"Kategori",kat);
-            Ui.frow(g,2,"URL Gambar",gambar);
+            /* gambar: pilih file -> kompres -> preview (pola sama dengan bukti Pengeluaran).
+             * Preview dirender lewat Ui.imgRounded 180×135 (persis kayak di tile) —
+             * crop "cover" ke tengah, jadi apa yang dilihat = yang tersimpan. */
+            final StackPane gambarBox=new StackPane();
+            Runnable tampilGambar=()->{
+                gambarBox.getChildren().setAll(Ui.imgRounded(gambarPilih,180,135,14));
+            };
+            tampilGambar.run();
+            Button pilihGambar=new Button("Pilih Gambar…");
+            pilihGambar.getStyleClass().addAll("btn","btn-line","btn-sm");
+            pilihGambar.setOnAction(ev->{
+                FileChooser fc=new FileChooser();
+                fc.setTitle("Pilih Gambar Menu");
+                fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("Gambar","*.png","*.jpg","*.jpeg","*.gif","*.bmp"));
+                File f=fc.showOpenDialog(AdminApp.stage);
+                if(f==null) return;
+                try{
+                    BufferedImage bi=ImageIO.read(f);
+                    if(bi==null){ Toast.bad("File bukan gambar yang valid"); return; }
+                    double sc=Math.min(1,900.0/Math.max(bi.getWidth(),bi.getHeight()));
+                    BufferedImage scaled=new BufferedImage(
+                        (int)(bi.getWidth()*sc),(int)(bi.getHeight()*sc),BufferedImage.TYPE_INT_RGB);
+                    java.awt.Graphics2D g2=scaled.createGraphics();
+                    g2.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                    g2.drawImage(bi,0,0,scaled.getWidth(),scaled.getHeight(),null);
+                    g2.dispose();
+                    ByteArrayOutputStream out=new ByteArrayOutputStream();
+                    ImageIO.write(scaled,"jpg",out);
+                    gambarPilih=out.toByteArray();
+                    tampilGambar.run();
+                    Toast.ok("Gambar dimuat ("+(gambarPilih.length/1024)+" KB)");
+                }catch(Exception ex){ Toast.bad("Gagal membaca gambar: "+ex.getMessage()); }
+            });
+            Button hapusGambar=new Button("Hapus");
+            hapusGambar.getStyleClass().addAll("btn","btn-danger","btn-sm");
+            hapusGambar.setOnAction(ev->{ gambarPilih=null; tampilGambar.run(); });
+            g.add(Ui.label("Gambar Menu (opsional)","flbl"),0,2);
+            g.add(new VBox(6,new HBox(8,pilihGambar,hapusGambar),gambarBox),1,2);
             Ui.frow(g,3,"Harga Jual (Rp)",harga);
             Ui.frow(g,4,"Status",status);
 
@@ -243,7 +285,7 @@ public class Menu implements Page {
                         Toast.ok("Menu dihapus"); dlg.close(); render();
                     })));
             btns.getChildren().add(Ui.btn("Simpan","btn-acc",
-                ()->save(dlg,nama,kat,gambar,harga,status,hot,cold,opsiCb,editor.resep,p)));
+                ()->save(dlg,nama,kat,harga,status,hot,cold,opsiCb,editor.resep,p)));
             btns.setAlignment(Pos.CENTER_RIGHT);
             return new VBox(10,g,drinkBox,rcard,btns);
         });
@@ -255,12 +297,12 @@ public class Menu implements Page {
     }
 
         /* ================= SAVE ================= */
-    private void save(javafx.stage.Stage dlg,TextField nama,ComboBox<Ui.ComboItem> kat,
-                      TextField gambar,TextField harga,ComboBox<String> status,CheckBox hot,CheckBox cold,
+    private void save(javafx.stage.Stage dlg,TextField nama,ComboBox<Ui.ComboItem> kasKategori,
+                      TextField harga,ComboBox<String> status,CheckBox hot,CheckBox cold,
                       List<CheckBox> opsiCb,List<Map<String,Object>> resep,Map<String,Object> p){
         final String n=nama.getText().trim();
         if(n.isEmpty()){ Toast.bad("Nama menu wajib diisi"); return; }
-        Ui.ComboItem selKat=kat.getValue();
+        Ui.ComboItem selKat=kasKategori.getValue();
         if(selKat==null){ Toast.bad("Pilih kategori"); return; }
         final String kid=selKat.id;
         final boolean minuman=isMinuman(kid);
@@ -289,7 +331,7 @@ public class Menu implements Page {
 
         final long now=System.currentTimeMillis();
         final String st=status.getSelectionModel().getSelectedItem();
-        final String gm=gambar.getText().trim();
+        final byte[] gm=gambarPilih;   // BLOB: null = tanpa gambar
         Db.tx(c->{
             String pid;
             if(p==null){
@@ -298,7 +340,7 @@ public class Menu implements Page {
                         "INSERT INTO produk(id,kode,nama,kategori_id,penyajian,opsi,harga,status,gambar,created_at,updated_at,is_deleted,dirty) VALUES(?,?,?,?,?,?,?,?,?,?,?,0,1)")){
                     ps.setString(1,pid); ps.setString(2,nextKode(c)); ps.setString(3,n);
                     ps.setString(4,kid); ps.setString(5,pen); ps.setString(6,opJson);
-                    ps.setLong(7,h); ps.setString(8,st); ps.setString(9,gm);
+                    ps.setLong(7,h); ps.setString(8,st); ps.setBytes(9,gm);
                     ps.setLong(10,now); ps.setLong(11,now);
                     ps.executeUpdate();
                 }
@@ -307,20 +349,53 @@ public class Menu implements Page {
                 try(var ps=c.prepareStatement(
                         "UPDATE produk SET nama=?,kategori_id=?,penyajian=?,opsi=?,harga=?,status=?,gambar=?,updated_at=?,dirty=1 WHERE id=?")){
                     ps.setString(1,n); ps.setString(2,kid); ps.setString(3,pen); ps.setString(4,opJson);
-                    ps.setLong(5,h); ps.setString(6,st); ps.setString(7,gm);
+                    ps.setLong(5,h); ps.setString(6,st); ps.setBytes(7,gm);
                     ps.setLong(8,now); ps.setString(9,pid);
                     ps.executeUpdate();
                 }
-                try(var ps=c.prepareStatement("UPDATE resep SET is_deleted=1,updated_at=?,dirty=1 WHERE produk_id=?")){
-                    ps.setLong(1,now); ps.setString(2,pid); ps.executeUpdate();
+                /* soft-delete baris resep yang bahan-nya TIDAK dipakai lagi.
+                 * Baris yang masih dipakai tidak boleh di-soft-delete lalu di-INSERT ulang —
+                 * table resep punya UNIQUE(produk_id,bahan_id) dan baris lama masih ada,
+                 * jadi INSERT pasangan yang sama melempar SQLITE_CONSTRAINT_UNIQUE
+                 * (dulu ini penyebab "klik Simpan tidak bereaksi": exception ditelan JavaFX).
+                 * Di bawah, baris yang dipakai di-UPDATE / di-INSERT via upsert per bahan. */
+                StringBuilder dipakai=new StringBuilder();
+                for(var r:resep){
+                    if(dipakai.length()>0) dipakai.append(',');
+                    dipakai.append('?');
+                }
+                String sqlSoft="UPDATE resep SET is_deleted=1,updated_at=?,dirty=1 WHERE produk_id=? AND is_deleted=0";
+                if(!resep.isEmpty()) sqlSoft+=" AND bahan_id NOT IN ("+dipakai+")";
+                try(var ps=c.prepareStatement(sqlSoft)){
+                    int i=1;
+                    ps.setLong(i++,now); ps.setString(i++,pid);
+                    for(var r:resep) ps.setString(i++,Ui.str(r.get("bid")));
+                    ps.executeUpdate();
                 }
             }
             for(var r:resep){
-                try(var ps=c.prepareStatement(
-                        "INSERT INTO resep(id,produk_id,bahan_id,jumlah,created_at,updated_at,is_deleted,dirty) VALUES(?,?,?,?,?,?,0,1)")){
-                    ps.setString(1,Uuid.rand()); ps.setString(2,pid); ps.setString(3,Ui.str(r.get("bid")));
-                    ps.setDouble(4,Ui.dbl(r.get("jumlah"))); ps.setLong(5,now); ps.setLong(6,now);
-                    ps.executeUpdate();
+                final String bid=Ui.str(r.get("bid"));
+                final double jml=Ui.dbl(r.get("jumlah"));
+                /* upsert per (produk,bahan): sudah ada → UPDATE (bangkitkan dari soft-delete),
+                 * belum → INSERT. Aman terhadap UNIQUE(produk_id,bahan_id). */
+                boolean ada=false;
+                try(var ps=c.prepareStatement("SELECT 1 FROM resep WHERE produk_id=? AND bahan_id=?")){
+                    ps.setString(1,pid); ps.setString(2,bid);
+                    try(var rs=ps.executeQuery()){ ada=rs.next(); }
+                }
+                if(ada){
+                    try(var ps=c.prepareStatement(
+                            "UPDATE resep SET jumlah=?,is_deleted=0,updated_at=?,dirty=1 WHERE produk_id=? AND bahan_id=?")){
+                        ps.setDouble(1,jml); ps.setLong(2,now); ps.setString(3,pid); ps.setString(4,bid);
+                        ps.executeUpdate();
+                    }
+                }else{
+                    try(var ps=c.prepareStatement(
+                            "INSERT INTO resep(id,produk_id,bahan_id,jumlah,created_at,updated_at,is_deleted,dirty) VALUES(?,?,?,?,?,?,0,1)")){
+                        ps.setString(1,Uuid.rand()); ps.setString(2,pid); ps.setString(3,bid);
+                        ps.setDouble(4,jml); ps.setLong(5,now); ps.setLong(6,now);
+                        ps.executeUpdate();
+                    }
                 }
             }
         });

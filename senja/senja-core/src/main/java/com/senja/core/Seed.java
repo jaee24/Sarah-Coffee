@@ -142,12 +142,12 @@ public final class Seed {
             String kode = (String) p[0];
             ins(c, "produk", row("id", pid(kode), "kode", kode, "nama", p[1],
                     "kategori_id", kid((String) p[2]), "penyajian", p[3], "opsi", p[4],
-                    "harga", p[5], "status", "aktif",
-                    "gambar", "https://picsum.photos/seed/senja-" + kode.substring(3) + "/600/450.jpg"));
-            for (String[] r : (String[][]) p[6])
+                    "harga", p[5], "status", "aktif"));
+            for (String[] r : (String[][]) p[6]) {
                 ins(c, "resep", row("id", Uuid.s("resep:" + kode + ":" + r[0]),
                         "produk_id", pid(kode), "bahan_id", bid(r[0]),
                         "jumlah", Double.parseDouble(r[1])));
+            }
         }
 
         ins(c, "diskon", row("id", Uuid.s("diskon:SENJA10"), "kode", "SENJA10", "tipe", "persen",

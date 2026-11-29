@@ -5,6 +5,9 @@ import com.senja.core.*;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.scene.Node;
+import javafx.scene.effect.GaussianBlur;
+
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -17,6 +20,7 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
+import javafx.scene.effect.GaussianBlur;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
@@ -133,6 +137,7 @@ public class AdminApp extends Application {
             img.setPreserveRatio(false);
 
                         img.getStyleClass().add("login-bg-blur");
+                        img.setEffect(new GaussianBlur(20));
             /* perluas sedikit agar tepi blur tidak kelihatan garis putih */
             img.setTranslateX(-20); img.setTranslateY(-20);
             if(scene!=null){

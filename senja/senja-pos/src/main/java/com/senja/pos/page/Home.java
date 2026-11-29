@@ -83,7 +83,7 @@ public class Home {
             StackPane imgW=new StackPane();
             imgW.getStyleClass().add("tile-img-wrap");
             imgW.setMinSize(96,96); imgW.setPrefSize(96,96);
-            imgW.getChildren().add(Ui.imgRounded(Ui.str(m.get("gambar")),96,12));
+            imgW.getChildren().add(Ui.imgRounded(m.get("gambar"),96,96,12));
             Label r=new Label(String.valueOf(rank));
             r.getStyleClass().addAll("bdg",rank==1?"bdg-a":"bdg-mut");
             StackPane.setAlignment(r,Pos.TOP_LEFT);

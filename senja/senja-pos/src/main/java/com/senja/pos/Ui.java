@@ -6,6 +6,7 @@ import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.layout.*;
 import javafx.scene.shape.Rectangle;
 import java.text.NumberFormat;
@@ -109,14 +110,57 @@ public final class Ui {
         return c;
     }
 
-    public static Node imgRounded(String url,double size,double arc){
-        ImageView iv=new ImageView();
-        if(url!=null&&!url.isBlank()){
-            try{ iv.setImage(new Image(url,size,size,true,true,true)); }catch(Exception ignore){}
+    /** Gambar tile dari kolom produk.gambar: BLOB byte[] (utama) atau URL teks (data lama).
+     *  Ukuran lebar×tinggi terpisah → pas dengan wrapper tile, rata antar tile.
+     *  Mode "cover": gambar mengisi kotak penuh, kelebihan ter-crop ke tengah (kayak thumbnail
+     *  GoFood), jadi foto portrait/landscape sama-sama rapi tanpa gepeng.
+     *  Kalau kosong/corrupt -> placeholder aksen ukuran SAMA dengan gambar (nggak error). */
+    public static Node imgRounded(Object gambar,double w,double h,double arc){
+        if(gambar instanceof byte[] b&&b.length>0){
+            try{
+                Image img=new Image(new java.io.ByteArrayInputStream(b));
+                if(!img.isError()&&img.getWidth()>0){
+                    ImageView iv=new ImageView(img);
+                    iv.setFitWidth(w); iv.setFitHeight(h); iv.setPreserveRatio(true);
+                    double skala=Math.max(w/img.getWidth(),h/img.getHeight());   // cover
+                    iv.setViewport(new Rectangle2D(
+                        Math.max(0,(img.getWidth()-w/skala)/2),
+                        Math.max(0,(img.getHeight()-h/skala)/2),
+                        w/skala,h/skala));
+                    Rectangle clip=new Rectangle(w,h); clip.setArcWidth(arc); clip.setArcHeight(arc);
+                    iv.setClip(clip);
+                    return iv;
+                }
+            }catch(Exception ignore){}
+        }else if(gambar instanceof String u&&!u.isBlank()){
+            try{
+                Image img=new Image(u,true);
+                if(!img.isError()&&img.getWidth()>0){
+                    ImageView iv=new ImageView(img);
+                    iv.setFitWidth(w); iv.setFitHeight(h); iv.setPreserveRatio(true);
+                    double skala=Math.max(w/img.getWidth(),h/img.getHeight());   // cover
+                    iv.setViewport(new Rectangle2D(
+                        Math.max(0,(img.getWidth()-w/skala)/2),
+                        Math.max(0,(img.getHeight()-h/skala)/2),
+                        w/skala,h/skala));
+                    Rectangle clip=new Rectangle(w,h); clip.setArcWidth(arc); clip.setArcHeight(arc);
+                    iv.setClip(clip);
+                    return iv;
+                }
+            }catch(Exception ignore){}
         }
-        iv.setFitWidth(size); iv.setFitHeight(size); iv.setPreserveRatio(false);
-        Rectangle clip=new Rectangle(size,size); clip.setArcWidth(arc); clip.setArcHeight(arc);
-        iv.setClip(clip);
-        return iv;
+        // placeholder: rounded rect aksen — ukuran sama dengan gambar biar tile tetap sejajar
+        double pw=Math.max(1,w), ph=Math.max(1,h);
+        StackPane sp=new StackPane();
+        sp.setPrefSize(pw,ph);
+        sp.setMinSize(pw,ph);
+        sp.setMaxSize(pw,ph);
+        Rectangle r=new Rectangle(pw,ph);
+        r.setArcWidth(arc); r.setArcHeight(arc);
+        r.getStyleClass().add("tile-img-ph-rect");
+        Label ic=new Label("\u2615");   // ☕
+        ic.getStyleClass().add("tile-img-ph-ic");
+        sp.getChildren().addAll(r,ic);
+        return sp;
     }
 }

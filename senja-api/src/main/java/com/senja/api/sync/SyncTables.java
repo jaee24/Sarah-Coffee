@@ -16,7 +16,7 @@ public final class SyncTables {
         new T("users", List.of("id","kode","nama","level","password_hash","no_hp","alamat","status","created_at","updated_at","is_deleted")),
         new T("kategori", List.of("id","nama","jenis","penyajian","created_at","updated_at","is_deleted")),
         new T("bahan", List.of("id","kode","nama","satuan","stok","stok_min","harga","created_at","updated_at","is_deleted")),
-        new T("produk", List.of("id","kode","nama","kategori_id","penyajian","opsi","harga","status","gambar","created_at","updated_at","is_deleted")),
+        new T("produk", List.of("id","kode","nama","kategori_id","penyajian","opsi","harga","status","gambar","created_at","updated_at","is_deleted"), List.of("gambar")),
         new T("resep", List.of("id","produk_id","bahan_id","jumlah","created_at","updated_at","is_deleted")),
         new T("supplier", List.of("id","kode","nama","no_hp","alamat","created_at","updated_at","is_deleted")),
         new T("pembelian", List.of("id","kode","tanggal","supplier_id","user_id","total","created_at","updated_at","is_deleted")),

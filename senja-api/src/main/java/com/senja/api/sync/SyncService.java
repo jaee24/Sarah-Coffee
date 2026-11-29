@@ -115,11 +115,15 @@ public class SyncService {
         }
     }
 
-    /** Base64 (JSON) <-> byte[] (BLOB) untuk kolom bukti foto. */
+    /** Base64 (JSON) <-> byte[] (BLOB) untuk kolom BLOB (bukti, produk.gambar).
+     *  String non-Base64 (mis. URL gambar lama sebelum migrasi BLOB) -> NULL, bukan error 500. */
     private Object conv(SyncTables.T t, String col, Object v) {
         if (v == null) return null;
         if (t.blobs().contains(col)) {
-            if (v instanceof String s) return Base64.getDecoder().decode(s);
+            if (v instanceof String s) {
+                try { return Base64.getDecoder().decode(s); }
+                catch (IllegalArgumentException e) { return null; }
+            }
             if (v instanceof byte[] b) return b;
         }
         return v;

@@ -66,7 +66,7 @@ public class Transaksi {
         t.getStyleClass().add("tile"); t.setPrefWidth(128);
         StackPane imgW=new StackPane();
         imgW.getStyleClass().add("tile-img-wrap"); imgW.setPrefSize(120,90);
-        imgW.getChildren().add(Ui.imgRounded(Ui.str(p.get("gambar")),120,10));
+        imgW.getChildren().add(Ui.imgRounded(p.get("gambar"),120,90,10));
         Label nm=new Label(Ui.str(p.get("nama")));
         nm.getStyleClass().add("tile-n"); nm.setWrapText(true);
         Label pr=new Label(Ui.money(Ui.lng(p.get("harga"))));

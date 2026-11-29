@@ -92,7 +92,7 @@ public class Home implements Page {
             StackPane imgWrap=new StackPane();
             imgWrap.getStyleClass().add("tile-img-wrap");
             imgWrap.setMinSize(100,100); imgWrap.setPrefSize(100,100);
-            imgWrap.getChildren().add(Ui.imgRounded(Ui.str(m.get("gambar")),100,14));
+            imgWrap.getChildren().add(Ui.imgRounded(m.get("gambar"),100,100,14));
             Label rank=new Label(String.valueOf(i[0])); rank.getStyleClass().add("rank");
             if(i[0]==1) rank.getStyleClass().add("gold");
             StackPane.setAlignment(rank,Pos.TOP_LEFT);

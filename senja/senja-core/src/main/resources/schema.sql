@@ -45,7 +45,7 @@ CREATE TABLE produk (
   opsi        VARCHAR(150) NULL,                   -- JSON: ["regular","large","less_ice",...]
   harga       BIGINT       NOT NULL,               -- rupiah, tanpa sen
   status      VARCHAR(10)  NOT NULL CHECK (status IN ('aktif','nonaktif')),
-  gambar      VARCHAR(300) NULL,                   -- path/URL
+  gambar      MEDIUMBLOB  NULL,                    -- foto menu (byte[] JPEG, dipilih dari komputer)
   created_at  BIGINT NOT NULL,
   updated_at  BIGINT NOT NULL,
   is_deleted  INTEGER NOT NULL DEFAULT 0,
