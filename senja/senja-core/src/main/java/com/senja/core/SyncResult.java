@@ -7,10 +7,11 @@ public record SyncResult(
         Map<String, Integer> pushed,   // tabel → jumlah baris diterima server
         Map<String, Integer> pulled,   // tabel → jumlah baris diterima dari server
         long serverTime,
-        String error) {
+        String error,
+        int pending) {                 // baris ditolak server → tetap dirty, auto-retry
 
     public static SyncResult offline(String msg) {
-        return new SyncResult(false, Map.of(), Map.of(), 0, msg);
+        return new SyncResult(false, Map.of(), Map.of(), 0, msg, 0);
     }
 
     public int totalPushed() { return pushed.values().stream().mapToInt(Integer::intValue).sum(); }

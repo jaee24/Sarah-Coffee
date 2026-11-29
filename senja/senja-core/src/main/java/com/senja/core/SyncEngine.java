@@ -8,6 +8,10 @@ import java.util.*;
  * PUSH baris dirty → server, PULL perubahan device lain (LWW by updated_at),
  * lalu hitung ulang cache stok dari buku besar stok_mutasi.
  * Panggil dari thread background di UI.
+ *
+ * Baris yang DITOLAK server (dilaporkan di response "errors") dibiarkan
+ * tetap dirty → otomatis dikirim ulang di sync berikutnya, tidak hilang
+ * diam-diam. Jumlahnya dilaporkan lewat SyncResult.pending().
  */
 public final class SyncEngine {
 
@@ -53,20 +57,27 @@ public final class SyncEngine {
         Map<String, Integer> pushed = new LinkedHashMap<>();
         pushedRaw.forEach((k, v) -> pushed.put(k, ((Number) v).intValue()));
 
+        // Baris yang ditolak server (mis. NULL di kolom NOT NULL MySQL):
+        // JANGAN dibersihkan dirty-nya → auto-retry sync berikutnya.
+        Map<String, Set<String>> ditolak = parseErrors(resp.get("errors"));
+        int pending = hitung(ditolak);
+        if (pending > 0)
+            System.err.println("[sync] Server menolak " + pending + " baris (tetap dirty): " + ditolak);
+
         long serverTime = resp.get("server_time") instanceof Number n
                 ? n.longValue() : System.currentTimeMillis();
 
         // 4. Terapkan hasil dalam SATU transaksi SQLite
         Map<String, Integer> pulled = new LinkedHashMap<>();
         Db.tx(c -> {
-            markClean(c, changes);                        // terkirim → dirty=0
+            markClean(c, changes, ditolak);               // terkirim → dirty=0 (kecuali yang ditolak)
             applyPull(c, resp.get("changes"), pulled);    // terapkan data server (LWW)
             recalcStok(c);                                // stok = SUM(masuk)-SUM(keluar)
             SyncMeta.set(c, "last_pull", String.valueOf(serverTime));
             SyncMeta.set(c, "last_sync", String.valueOf(System.currentTimeMillis()));
         });
 
-        return new SyncResult(true, pushed, pulled, serverTime, null);
+        return new SyncResult(true, pushed, pulled, serverTime, null, pending);
     }
 
     /* ---------- PUSH: kumpulkan baris dirty ---------- */
@@ -86,13 +97,18 @@ public final class SyncEngine {
     }
 
     /* ---------- tandai baris yang sudah terkirim ---------- */
-    private static void markClean(Connection c, Map<String, Object> changes) throws SQLException {
+    private static void markClean(Connection c, Map<String, Object> changes,
+                                   Map<String, Set<String>> ditolak) throws SQLException {
         for (Map.Entry<String, Object> e : changes.entrySet()) {
             if (!(e.getValue() instanceof List<?> rows) || rows.isEmpty()) continue;
+            Set<String> skip = ditolak.getOrDefault(e.getKey(), Set.of());
             List<String> ids = new ArrayList<>();
             for (Object o : rows)
-                if (o instanceof Map<?, ?> m && m.get("id") != null)
-                    ids.add(String.valueOf(m.get("id")));
+                if (o instanceof Map<?, ?> m && m.get("id") != null) {
+                    String id = String.valueOf(m.get("id"));
+                    if (!skip.contains(id))                    // ditolak server → tetap dirty
+                        ids.add(id);
+                }
             for (int i = 0; i < ids.size(); i += 400) {        // chunk agar aman
                 List<String> chunk = ids.subList(i, Math.min(ids.size(), i + 400));
                 String in = String.join(",", Collections.nCopies(chunk.size(), "?"));
@@ -103,6 +119,26 @@ public final class SyncEngine {
                 }
             }
         }
+    }
+
+    /* ---------- errors dari server → tabel → set id ---------- */
+    private static Map<String, Set<String>> parseErrors(Object o) {
+        Map<String, Set<String>> m = new LinkedHashMap<>();
+        if (!(o instanceof List<?> list)) return m;
+        for (Object x : list) {
+            if (!(x instanceof Map<?, ?> em)) continue;
+            Object id = em.get("id");
+            if (id == null) continue;
+            m.computeIfAbsent(String.valueOf(em.get("tabel")), k -> new LinkedHashSet<>())
+             .add(String.valueOf(id));
+        }
+        return m;
+    }
+
+    private static int hitung(Map<String, Set<String>> ditolak) {
+        int n = 0;
+        for (Set<String> s : ditolak.values()) n += s.size();
+        return n;
     }
 
     /* ---------- PULL: terapkan baris dari server (LWW) ---------- */
