@@ -16,6 +16,7 @@ import javafx.stage.FileChooser;
 
 import com.senja.admin.*;
 import com.senja.core.Db;
+import com.senja.core.util.PdfExporter; // PDF: engine laporan PDF di senja-core
 import javafx.collections.FXCollections;
 import javafx.scene.Node;
 import javafx.scene.control.*;
@@ -40,16 +41,18 @@ public final class Laporan {
         fc.setTitle("Simpan Laporan");
         fc.setInitialFileName(namaDefault.replace(".csv",""));
         fc.getExtensionFilters().addAll(
+            new FileChooser.ExtensionFilter("PDF — siap cetak (*.pdf)","*.pdf"), // PDF: format utama
             new FileChooser.ExtensionFilter("Excel Workbook (*.xlsx)","*.xlsx"),
             new FileChooser.ExtensionFilter("CSV — Excel Indonesia (*.csv)","*.csv"));
         fc.setSelectedExtensionFilter(fc.getExtensionFilters().get(0));
         File f=fc.showSaveDialog(AdminApp.stage);
         if(f==null) return; // batal
         String path=f.getAbsolutePath();
-        boolean xlsx=path.toLowerCase().endsWith(".xlsx");
+        String low=path.toLowerCase();
         try{
-            if(xlsx) simpanXlsx(new File(path),rows);
-            else     simpanCsv(new File(path),rows);
+            if(low.endsWith(".pdf"))      PdfExporter.simpan(new File(path),rows); // PDF: render ke PDF
+            else if(low.endsWith(".xlsx")) simpanXlsx(new File(path),rows);
+            else                           simpanCsv(new File(path),rows);
             Toast.ok("Tersimpan: "+path);
         }catch(Exception e){ Toast.bad("Gagal ekspor: "+e.getMessage()); }
     }
@@ -251,7 +254,7 @@ public final class Laporan {
             });
 
             HBox toolbar=new HBox(10,dari,Ui.label("–","mut"),ke,Ui.spacer(),
-                Ui.btn("Ekspor Excel (CSV)","btn-acc",()->{
+                Ui.btn("Ekspor (PDF/Excel)","btn-acc",()->{ // PDF: tombol kini bisa PDF juga
                     if(rows.isEmpty()){ Toast.bad("Tidak ada data"); return; }
                     List<String[]> out=new ArrayList<>();
                     out.add(new String[]{"Laporan Penjualan (per tanggal) — SARA COFFEE"});
@@ -303,7 +306,7 @@ public final class Laporan {
                 Ui.colF("Nilai Stok",m->Ui.money((long)(Ui.lng(m.get("harga"))*Ui.dbl(m.get("stok")))),130),
                 cStat);
             HBox toolbar=new HBox(10,cari,Ui.spacer(),
-                Ui.btn("Ekspor Excel (CSV)","btn-acc",()->{
+                Ui.btn("Ekspor (PDF/Excel)","btn-acc",()->{ // PDF: tombol kini bisa PDF juga
                     List<String[]> out=new ArrayList<>();
                     out.add(new String[]{"Laporan Stok — SARA COFFEE"});
                     out.add(new String[]{""});
@@ -360,7 +363,7 @@ public final class Laporan {
                 Ui.col("Jam Pulang","pulang",100),
                 cStat);
             HBox toolbar=new HBox(10,cari,dari,Ui.label("–","mut"),ke,Ui.spacer(),
-                Ui.btn("Cetak Absensi ke Excel (CSV)","btn-acc",()->{
+                Ui.btn("Cetak Absensi (PDF/Excel)","btn-acc",()->{ // PDF: tombol kini bisa PDF juga
                     List<String[]> out=new ArrayList<>();
                     out.add(new String[]{"Laporan Absensi — SARA COFFEE"});
                     out.add(new String[]{"Periode",(dari.getValue()==null?"":dari.getValue().toString())
@@ -371,7 +374,7 @@ public final class Laporan {
                         Ui.str(a.get("ukode")),Ui.str(a.get("unama")),Ui.str(a.get("tanggal")),
                         Ui.str(a.get("shift_jenis")),Ui.str(a.get("masuk")),Ui.str(a.get("pulang")),
                         Ui.str(a.get("status"))});
-                    ekspor("laporan-stok_"+LocalDate.now()+".csv",out);
+                    ekspor("laporan-absensi_"+LocalDate.now()+".csv",out); // PDF: fix nama file (dulu "laporan-stok_")
                 }));
             refresh.run();
             return new VBox(12,toolbar,tbl);
@@ -441,7 +444,7 @@ public final class Laporan {
             ke.valueProperty().addListener((o,ov,nv)->refresh.run());
 
             HBox toolbar=new HBox(10,dari,Ui.label("–","mut"),ke,Ui.spacer(),
-                Ui.btn("Ekspor Excel (CSV)","btn-acc",()->{
+                Ui.btn("Ekspor (PDF/Excel)","btn-acc",()->{ // PDF: tombol kini bisa PDF juga
                     if(dari.getValue()==null||ke.getValue()==null) return;
                     List<String[]> out=new ArrayList<>();
                     out.add(new String[]{"Laporan Keuangan — SARA COFFEE"});
@@ -467,7 +470,7 @@ public final class Laporan {
                             dari.getValue().toString(),ke.getValue().toString()))
                         out.add(new String[]{Ui.str(pg.get("kode")),Ui.str(pg.get("tanggal")),Ui.str(pg.get("keterangan")),
                             Ui.str(pg.get("kategori")),Ui.str(pg.get("jenis")),String.valueOf(Ui.lng(pg.get("jumlah")))});
-                    ekspor("laporan-stok_"+LocalDate.now()+".csv",out);
+                    ekspor("laporan-keuangan_"+dari.getValue()+"_"+ke.getValue()+".csv",out); // PDF: fix nama file (dulu "laporan-stok_")
                 }));
             refresh.run();
             return new VBox(12,toolbar,box);
