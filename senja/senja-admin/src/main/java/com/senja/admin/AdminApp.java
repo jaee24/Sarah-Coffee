@@ -386,7 +386,8 @@ public class AdminApp extends Application {
                 if (r.online()) {
                     boolean ada = r.totalPushed() > 0 || r.totalPulled() > 0;
                     if (loud || ada)
-                        Toast.ok("Sinkron: push " + r.totalPushed() + ", pull " + r.totalPulled());
+                        Toast.ok("Sinkron: push " + r.totalPushed() + ", pull " + r.totalPulled()
+                                + (r.pending() > 0 ? " — \u26A0 " + r.pending() + " baris tertunda (lihat log)" : ""));
                 } else if (loud) {
                     Toast.bad("Offline: " + r.error());
                 }

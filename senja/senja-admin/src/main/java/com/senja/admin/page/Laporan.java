@@ -254,7 +254,7 @@ public final class Laporan {
                 Ui.btn("Ekspor Excel (CSV)","btn-acc",()->{
                     if(rows.isEmpty()){ Toast.bad("Tidak ada data"); return; }
                     List<String[]> out=new ArrayList<>();
-                    out.add(new String[]{"Laporan Penjualan (per tanggal) — SENJA COFFEE"});
+                    out.add(new String[]{"Laporan Penjualan (per tanggal) — SARA COFFEE"});
                     out.add(new String[]{"Periode",dari.getValue()+" s/d "+ke.getValue()});
                     out.add(new String[]{""});
                     out.add(new String[]{"Tanggal","Transaksi","Item Terjual","Diskon","Pendapatan"});
@@ -305,7 +305,7 @@ public final class Laporan {
             HBox toolbar=new HBox(10,cari,Ui.spacer(),
                 Ui.btn("Ekspor Excel (CSV)","btn-acc",()->{
                     List<String[]> out=new ArrayList<>();
-                    out.add(new String[]{"Laporan Stok — SENJA COFFEE"});
+                    out.add(new String[]{"Laporan Stok — SARA COFFEE"});
                     out.add(new String[]{""});
                     out.add(new String[]{"ID","Nama","Satuan","Stok","Min Stok","Harga Modal","Nilai Stok","Status"});
                     for(var b:Db.query("SELECT * FROM bahan WHERE is_deleted=0 ORDER BY kode"))
@@ -362,7 +362,7 @@ public final class Laporan {
             HBox toolbar=new HBox(10,cari,dari,Ui.label("–","mut"),ke,Ui.spacer(),
                 Ui.btn("Cetak Absensi ke Excel (CSV)","btn-acc",()->{
                     List<String[]> out=new ArrayList<>();
-                    out.add(new String[]{"Laporan Absensi — SENJA COFFEE"});
+                    out.add(new String[]{"Laporan Absensi — SARA COFFEE"});
                     out.add(new String[]{"Periode",(dari.getValue()==null?"":dari.getValue().toString())
                         +" s/d "+(ke.getValue()==null?"":ke.getValue().toString())});
                     out.add(new String[]{""});
@@ -444,7 +444,7 @@ public final class Laporan {
                 Ui.btn("Ekspor Excel (CSV)","btn-acc",()->{
                     if(dari.getValue()==null||ke.getValue()==null) return;
                     List<String[]> out=new ArrayList<>();
-                    out.add(new String[]{"Laporan Keuangan — SENJA COFFEE"});
+                    out.add(new String[]{"Laporan Keuangan — SARA COFFEE"});
                     out.add(new String[]{"Periode",dari.getValue()+" s/d "+ke.getValue()});
                     out.add(new String[]{""});
                     out.add(new String[]{"RINGKASAN"});

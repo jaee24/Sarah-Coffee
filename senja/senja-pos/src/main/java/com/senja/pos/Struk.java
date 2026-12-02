@@ -33,7 +33,7 @@ public final class Struk {
         r.setPrefWidth(300);
         var kasir=Db.query("SELECT nama FROM users WHERE id=?",t.get("user_id"));
         r.getChildren().addAll(
-                rc(set("toko_nama","SENJA COFFEE"),"rc rc-b rc-c"),
+                rc(set("toko_nama","SARA COFFEE"),"rc rc-b rc-c"),
                 rc(set("toko_alamat","Jl. Kenanga No. 12, Yogyakarta"),"rc rc-c"),
                 rc(set("toko_telp","0812-3456-7890"),"rc rc-c"),
                 dash(),

@@ -164,7 +164,7 @@ public final class Seed {
         ins(c, "supplier", row("id", sid("SUP-03"), "kode", "SUP-03", "nama", "Segar Jaya Bakery",
                 "no_hp", "081555444333", "alamat", "Jl. Solo KM 8, Yogyakarta"));
 
-        setting(c, "toko_nama", "SENJA COFFEE");
+        setting(c, "toko_nama", "SARA COFFEE");
         setting(c, "toko_alamat", "Jl. Kenanga No. 12, Yogyakarta");
         setting(c, "toko_telp", "0812-3456-7890");
         setting(c, "struk_footer", "Terima kasih sudah mampir!");

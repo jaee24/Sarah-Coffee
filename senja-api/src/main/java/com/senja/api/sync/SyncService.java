@@ -2,6 +2,7 @@ package com.senja.api.sync;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -15,6 +16,13 @@ public class SyncService {
 
     public SyncService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
+    /**
+     * Satu baris rusak (mis. NULL masuk kolom NOT NULL — bug lama "Column
+     * 'status' cannot be null" karena daftar kolom client/server beda) TIDAK
+     * lagi menggagalkan seluruh sync: baris itu di-skip dan dilaporkan di
+     * "errors", sisanya tetap diproses. Client membiarkan baris itu dirty
+     * (dikirim ulang otomatis di sync berikutnya).
+     */
     @Transactional
     public Map<String, Object> sync(String deviceId, Map<String, Object> body) {
         long lastPull = body.get("last_pull") instanceof Number n ? n.longValue() : 0L;
@@ -27,6 +35,7 @@ public class SyncService {
         Map<String, Integer> pushed = new LinkedHashMap<>();
         Map<String, Integer> skipped = new LinkedHashMap<>();
         Map<String, List<String>> accepted = new LinkedHashMap<>();
+        List<Map<String, String>> errors = new ArrayList<>();
         long maxUpd = lastPull;
 
         /* ================= PUSH ================= */
@@ -51,7 +60,17 @@ public class SyncService {
                 boolean exists = !srv.isEmpty();
                 if (exists && srv.get(0) >= incUp) { s++; continue; } // server lebih baru → kalah (LWW)
 
-                upsert(t, row, exists);
+                try {
+                    upsert(t, row, exists);
+                } catch (DataAccessException e) {
+                    // Baris rusak → skip, JANGAN gagalkan tabel lain / pull.
+                    // Client tahu lewat "errors" → baris tetap dirty di sana.
+                    errors.add(Map.of(
+                        "tabel", t.name(),
+                        "id",    String.valueOf(idv),
+                        "pesan", rootMsg(e)));
+                    continue;
+                }
                 acc.add(String.valueOf(idv));
                 maxUpd = Math.max(maxUpd, incUp);
                 p++;
@@ -84,6 +103,7 @@ public class SyncService {
         resp.put("server_time", serverTime);
         resp.put("pushed", pushed);
         resp.put("skipped", skipped);
+        resp.put("errors", errors);
         resp.put("changes", outChanges);
         return resp;
     }
@@ -127,6 +147,14 @@ public class SyncService {
             if (v instanceof byte[] b) return b;
         }
         return v;
+    }
+
+    /** Pesan error paling dalam (SQL aslinya, bukan wrapper Spring). */
+    private static String rootMsg(Throwable e) {
+        Throwable t = e;
+        while (t.getCause() != null) t = t.getCause();
+        String m = t.getMessage();
+        return m == null ? t.toString() : m;
     }
 
     public Map<String, Object> stats() {
