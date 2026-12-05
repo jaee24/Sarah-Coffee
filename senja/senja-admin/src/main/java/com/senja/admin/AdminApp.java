@@ -338,6 +338,7 @@ public class AdminApp extends Application {
         box.getChildren().addAll(Ui.label(p.title(),"h1","fr"),Ui.label(p.subtitle(),"ph-sub"),p.view());
         ScrollPane sp=new ScrollPane(box);
         sp.setFitToWidth(true);
+        sp.setFitToHeight(true);
         sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         sp.getStyleClass().add("scr");
         if(shell!=null) shell.setCenter(sp);

@@ -36,9 +36,9 @@ public class Penjualan implements Page {
             }
             if(dari.getValue()!=null){ w.append(" AND t.waktu>=?"); args.add(dari.getValue().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()); }
             if(ke.getValue()!=null){ w.append(" AND t.waktu<?"); args.add(ke.getValue().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()); }
-            tbl.setItems(FXCollections.observableArrayList(Db.query(
+            TabelTools.isi(tbl,Db.query(
                 "SELECT t.*, u.nama unama FROM transaksi t LEFT JOIN users u ON u.id=t.user_id WHERE "+w+
-                " ORDER BY t.waktu DESC",args.toArray())));
+                " ORDER BY t.waktu DESC",args.toArray()));
         };
         cari.textProperty().addListener((o,ov,nv)->refresh.run());
         dari.valueProperty().addListener((o,ov,nv)->refresh.run());
@@ -62,7 +62,7 @@ public class Penjualan implements Page {
         HBox toolbar=new HBox(10,cari,dari,Ui.label("–","mut"),ke,
             Ui.btn("Reset","btn-line btn-sm",()->{ cari.clear(); dari.setValue(null); ke.setValue(null); }));
         refresh.run();
-        VBox root=new VBox(12,toolbar,tbl,Ui.label("Klik baris transaksi untuk melihat detail & cetak struk.","mut"));
+        VBox root=new VBox(12,toolbar,TabelTools.pasang(tbl),Ui.label("Klik baris transaksi untuk melihat detail & cetak struk.","mut"));
         return root;
     }
 

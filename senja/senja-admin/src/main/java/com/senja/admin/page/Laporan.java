@@ -289,8 +289,8 @@ public final class Laporan {
             TableView<Map<String,Object>> tbl=Ui.table();
             Runnable refresh=()->{
                 String q="%"+cari.getText().toLowerCase()+"%";
-                tbl.setItems(FXCollections.observableArrayList(Db.query(
-                    "SELECT * FROM bahan WHERE is_deleted=0 AND lower(nama) LIKE ? ORDER BY kode",q)));
+                TabelTools.isi(tbl,Db.query(
+                    "SELECT * FROM bahan WHERE is_deleted=0 AND lower(nama) LIKE ? ORDER BY kode",q));
             };
             cari.textProperty().addListener((o,ov,nv)->refresh.run());
             var cStok=Ui.colF("Stok",m->Ui.trim(Ui.dbl(m.get("stok")))+" "+Ui.str(m.get("satuan")),110);
@@ -320,7 +320,7 @@ public final class Laporan {
                     ekspor("laporan-stok_"+LocalDate.now()+".csv",out);
                 }));
             refresh.run();
-            return new VBox(12,toolbar,tbl);
+            return new VBox(12,toolbar,TabelTools.pasang(tbl));
         }
     }
 

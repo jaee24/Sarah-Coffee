@@ -20,8 +20,8 @@ public class Supplier implements Page {
         TableView<Map<String,Object>> tbl=Ui.table();
         Runnable refresh=()->{
             String q="%"+cari.getText().toLowerCase()+"%";
-            tbl.setItems(FXCollections.observableArrayList(Db.query(
-                "SELECT * FROM supplier WHERE is_deleted=0 AND lower(nama) LIKE ? ORDER BY kode",q)));
+            TabelTools.isi(tbl,Db.query(
+                "SELECT * FROM supplier WHERE is_deleted=0 AND lower(nama) LIKE ? ORDER BY kode",q));
         };
         cari.textProperty().addListener((o,ov,nv)->refresh.run());
         tbl.getColumns().addAll(
@@ -36,7 +36,7 @@ public class Supplier implements Page {
                 })));
         HBox toolbar=new HBox(10,cari,Ui.spacer(),Ui.btn("+ Supplier","btn-acc",()->{ form(null); refresh.run(); }));
         refresh.run();
-        return new VBox(12,toolbar,tbl);
+        return new VBox(12,toolbar,TabelTools.pasang(tbl));
     }
 
     private void form(Map<String,Object> s){

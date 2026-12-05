@@ -32,9 +32,9 @@ public class Absensi implements Page {
             }
             if(dari.getValue()!=null){ w.append(" AND a.tanggal>=?"); args.add(dari.getValue().toString()); }
             if(ke.getValue()!=null){ w.append(" AND a.tanggal<=?"); args.add(ke.getValue().toString()); }
-            tbl.setItems(FXCollections.observableArrayList(Db.query(
+            TabelTools.isi(tbl,Db.query(
                 "SELECT a.*, u.kode ukode, u.nama unama FROM absensi a LEFT JOIN users u ON u.id=a.user_id WHERE "+w+
-                " ORDER BY a.tanggal DESC, ukode",args.toArray())));
+                " ORDER BY a.tanggal DESC, ukode",args.toArray()));
         };
         cari.textProperty().addListener((o,ov,nv)->refresh.run());
         dari.valueProperty().addListener((o,ov,nv)->refresh.run());
@@ -57,6 +57,6 @@ public class Absensi implements Page {
         HBox toolbar=new HBox(10,cari,dari,Ui.label("–","mut"),ke,
             Ui.btn("Reset","btn-line btn-sm",()->{ cari.clear(); dari.setValue(LocalDate.now().minusDays(6)); ke.setValue(LocalDate.now()); }));
         refresh.run();
-        return new VBox(12,toolbar,tbl);
+        return new VBox(12,toolbar,TabelTools.pasang(tbl));
     }
 }

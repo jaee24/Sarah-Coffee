@@ -54,7 +54,7 @@ public class Pengeluaran implements Page {
             }
             String sql="SELECT e.* FROM pengeluaran e WHERE "+w+" ORDER BY e.tanggal DESC, e.kode DESC";
             var rows=Db.query(sql,args.toArray());
-            tbl.setItems(FXCollections.observableArrayList(rows));
+            TabelTools.isi(tbl,rows);
             long totToday=Ui.lng(Db.query("SELECT COALESCE(SUM(jumlah),0) n FROM pengeluaran WHERE is_deleted=0 AND tanggal=?",LocalDate.now().toString()).get(0).get("n"));
             long rutin=rows.stream().filter(e->"rutin".equals(Ui.str(e.get("jenis")))).mapToLong(e->Ui.lng(e.get("jumlah"))).sum();
             long tak=rows.stream().filter(e->"tak_terduga".equals(Ui.str(e.get("jenis")))).mapToLong(e->Ui.lng(e.get("jumlah"))).sum();
@@ -88,7 +88,7 @@ public class Pengeluaran implements Page {
             Ui.btn("Reset","btn-line btn-sm",()->{ cari.clear(); dari.setValue(null); ke.setValue(null); katF.getSelectionModel().select(0); jenisF.getSelectionModel().select(0); }),
             Ui.spacer(),Ui.btn("+ Pengeluaran","btn-acc",()->{ form(null); refresh.run(); }));
         refresh.run();
-        return new VBox(12,stats,toolbar,tbl);
+        return new VBox(12,stats,toolbar,TabelTools.pasang(tbl));
     }
 
     private VBox mini(String cap,String val){

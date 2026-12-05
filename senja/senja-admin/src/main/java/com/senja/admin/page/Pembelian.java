@@ -21,11 +21,11 @@ public class Pembelian implements Page {
 
     @Override public Node view(){
         TableView<Map<String,Object>> tbl=Ui.table();
-        Runnable refresh=()->tbl.setItems(FXCollections.observableArrayList(Db.query("""
+        Runnable refresh=()->TabelTools.isi(tbl,Db.query("""
             SELECT p.*, s.nama snama,
               (SELECT COUNT(*) FROM pembelian_detail pd WHERE pd.pembelian_id=p.id AND pd.is_deleted=0) nitem
             FROM pembelian p LEFT JOIN supplier s ON s.id=p.supplier_id
-            WHERE p.is_deleted=0 ORDER BY p.tanggal DESC, p.kode DESC""")));
+            WHERE p.is_deleted=0 ORDER BY p.tanggal DESC, p.kode DESC"""));
         var cTot=Ui.colF("Total",m->Ui.money(Ui.lng(m.get("total"))),140);
         cTot.setStyle("-fx-alignment:CENTER-RIGHT;");
         tbl.getColumns().addAll(
@@ -41,7 +41,7 @@ public class Pembelian implements Page {
         });
         HBox toolbar=new HBox(10,Ui.spacer(),Ui.btn("+ Pembelian","btn-acc",()->{ form(); refresh.run(); }));
         refresh.run();
-        return new VBox(12,toolbar,tbl,
+        return new VBox(12,toolbar,TabelTools.pasang(tbl),
             Ui.label("Klik baris untuk melihat detail. Stok bahan otomatis bertambah saat pembelian disimpan.","mut"));
     }
 

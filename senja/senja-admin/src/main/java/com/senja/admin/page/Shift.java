@@ -3,192 +3,598 @@ package com.senja.admin.page;
 import com.senja.admin.*;
 import com.senja.core.Db;
 import com.senja.core.Uuid;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 
+import java.sql.PreparedStatement;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.TreeSet;
+import java.time.temporal.TemporalAdjusters;
+import java.util.*;
 
+/**
+ * Halaman Shift versi grid mingguan.
+ * Kiri: grid pegawai × hari (minggu Senin–Minggu, boleh lintas bulan; ada chip
+ * filter untuk tiap minggu yang sudah punya jadwal + geser ‹ ›).
+ * Kanan: panel Tambah/Edit Shift — pilih beberapa pegawai, jenis, dan tanggal
+ * (klik kalender atau pilih rentang dari–sampai), lalu Tambahkan.
+ * Tetap memakai tabel `shift` yang sama (sync ke POS lewat flag dirty).
+ */
 public class Shift implements Page {
     @Override public String id(){ return "shift"; }
     @Override public String title(){ return "Shift"; }
-    @Override public String subtitle(){ return "Penjadwalan shift pegawai per 7 hari"; }
+    @Override public String subtitle(){ return "Jadwal shift mingguan — siapa masuk di hari apa"; }
 
-    private final VBox list=new VBox(12);
+    private static final String[] DOW={"Sen","Sel","Rab","Kam","Jum","Sab","Min"};
+    private static final String[] BLN={"Januari","Februari","Maret","April","Mei","Juni","Juli",
+        "Agustus","September","Oktober","November","Desember"};
+
     private final TextField cari=new TextField();
-    private final DatePicker tgl=new DatePicker();
+    private final VBox kiri=new VBox(12);
+    private final VBox mingguBox=new VBox(4);   // chip filter minggu-minggu yang sudah ada jadwalnya
+    private final PanelTambah panel=new PanelTambah();
+
+    /** Minggu yang tampil di grid — selalu tanggal Senin, boleh lintas bulan. */
+    private LocalDate minggu=senin(LocalDate.now());
 
     @Override public Node view(){
-        cari.getStyleClass().add("inp"); cari.setPromptText("Nama pegawai…"); cari.setPrefWidth(200);
-        tgl.getStyleClass().add("inp"); tgl.setPrefWidth(150); tgl.setPromptText("Filter tanggal");
+        cari.getStyleClass().add("inp");
+        cari.setPromptText("Cari nama / ID pegawai…");
+        cari.setPrefWidth(260);
         cari.textProperty().addListener((o,ov,nv)->render());
-        tgl.valueProperty().addListener((o,ov,nv)->render());
-        HBox toolbar=new HBox(10,cari,tgl,Ui.spacer(),Ui.btn("+ Shift","btn-acc",this::formTambah));
+
+        HBox toolbar=new HBox(10,cari,Ui.spacer(),
+            Ui.btn("Minggu ini","btn-line btn-sm",()->{
+                minggu=senin(LocalDate.now());
+                render();
+            }));
+
+        HBox main=new HBox(12,kiri,panel.node());
+        HBox.setHgrow(kiri,Priority.ALWAYS);
+        VBox.setVgrow(main,Priority.ALWAYS);
+
+        panel.reset();
         render();
-        return new VBox(12,toolbar,list);
+        return new VBox(12,toolbar,mingguBox,main);
     }
+
+    /* ================= GRID MINGGUAN ================= */
 
     private void render(){
-        list.getChildren().clear();
+        LocalDate awal=minggu;                 // Senin
+        LocalDate akhir=minggu.plusDays(6);    // Minggu — boleh beda bulan
+        List<String> hari=new ArrayList<>();
+        for(LocalDate d=awal;!d.isAfter(akhir);d=d.plusDays(1)) hari.add(d.toString());
+        renderMingguChips();
+
+        // pegawai: kasir aktif, difilter kotak pencarian
         String q="%"+cari.getText().toLowerCase()+"%";
-        boolean filterNama=!cari.getText().isBlank();
-        var tanggalan=new TreeSet<String>();
-        Db.query("SELECT DISTINCT tanggal FROM shift WHERE is_deleted=0")
-          .forEach(m->tanggalan.add(Ui.str(m.get("tanggal"))));
-        List<String> dates=new ArrayList<>(tanggalan);
-        for(int i=0;i<dates.size();i+=7){
-            List<String> ch=dates.subList(i,Math.min(dates.size(),i+7));
-            List<Map<String,Object>> rows=Db.query("""
-                SELECT s.*, u.kode ukode, u.nama unama FROM shift s
-                JOIN users u ON u.id=s.user_id AND u.is_deleted=0
-                WHERE s.is_deleted=0 AND s.tanggal>=? AND s.tanggal<=?
-                  AND lower(u.nama) LIKE ?
-                ORDER BY s.tanggal, u.kode""",ch.get(0),ch.get(ch.size()-1),q);
-            if(tgl.getValue()!=null){
-                String want=tgl.getValue().toString();
-                rows=rows.stream().filter(r->want.equals(Ui.str(r.get("tanggal")))).toList();
-            }
-            if((filterNama||tgl.getValue()!=null)&&rows.isEmpty()) continue;
-            VBox card=Ui.card(
-                new HBox(10,Ui.label(Ui.fmtD(ch.get(0))+" — "+Ui.fmtD(ch.get(ch.size()-1)),"h3"),
-                    Ui.label(rows.size()+" shift","bdg bdg-mut"),Ui.spacer(),
-                    Ui.btn("Hapus Periode","btn-danger btn-sm",()->
-                        Dlg.confirm(AdminApp.stage,"Hapus Periode",
-                            "Semua shift pada "+Ui.fmtD(ch.get(0))+" — "+Ui.fmtD(ch.get(ch.size()-1))+" akan dihapus.",
-                            ()->{
-                                long now=System.currentTimeMillis();
-                                for(String d:ch)
-                                    Db.exec("UPDATE shift SET is_deleted=1,updated_at=?,dirty=1 WHERE tanggal=?",now,d);
-                                Toast.ok("Periode shift dihapus"); render();
-                            }))));
-            for(var r:rows){
-                String jenis=Ui.str(r.get("jenis"));
-                Label bdg=new Label("P".equals(jenis)?"P · Pagi":"S · Sore");
-                bdg.getStyleClass().addAll("bdg","P".equals(jenis)?"bdg-w":"bdg-d");
-                HBox row=new HBox(12,
-                    Ui.label(Ui.str(r.get("unama"))+"  ("+r.get("ukode")+")"),
-                    Ui.spacer(),
-                    Ui.label(Ui.fmtD(Ui.str(r.get("tanggal"))),"mut"),
-                    bdg,
-                    Ui.btn("Hapus","btn-line btn-sm",()->{
-                        Db.exec("UPDATE shift SET is_deleted=1,updated_at=?,dirty=1 WHERE id=?",
-                            System.currentTimeMillis(),r.get("id"));
-                        Toast.ok("Entri shift dihapus"); render();
-                    }));
-                row.setAlignment(Pos.CENTER_LEFT);
-                card.getChildren().add(row);
-            }
-            if(rows.isEmpty()) card.getChildren().add(Ui.label("Tidak ada entri pada periode ini.","mut"));
-            list.getChildren().add(card);
+        List<Map<String,Object>> pegawai=Db.query("""
+            SELECT id,kode,nama,level FROM users
+            WHERE is_deleted=0 AND level='kasir' AND (lower(nama) LIKE ? OR lower(kode) LIKE ?)
+            ORDER BY kode""",q,q);
+        long aktif=Ui.lng(Db.query(
+            "SELECT COUNT(*) n FROM users WHERE is_deleted=0 AND level='kasir'").get(0).get("n"));
+
+        // jadwal pada rentang minggu ini → peta "user_id|tanggal" → jenis
+        Map<String,String> jadwal=new HashMap<>();
+        Db.query("SELECT user_id,tanggal,jenis FROM shift WHERE is_deleted=0 AND tanggal>=? AND tanggal<=?",
+                awal.toString(),akhir.toString())
+          .forEach(r->jadwal.put(Ui.str(r.get("user_id"))+"|"+Ui.str(r.get("tanggal")),Ui.str(r.get("jenis"))));
+
+        List<Map<String,Object>> rows=new ArrayList<>();
+        for(var u:pegawai){
+            Map<String,Object> r=new HashMap<>();
+            r.put("id",u.get("id")); r.put("kode",u.get("kode"));
+            r.put("nama",u.get("nama")); r.put("level",u.get("level"));
+            for(int i=0;i<hari.size();i++)
+                r.put("d"+i,jadwal.get(Ui.str(u.get("id"))+"|"+hari.get(i)));
+            rows.add(r);
         }
-        if(list.getChildren().isEmpty())
-            list.getChildren().add(Ui.card(Ui.label("Belum ada jadwal shift. Tambahkan dengan tombol + Shift.","mut")));
+
+        TableView<Map<String,Object>> t=Ui.table();
+        t.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);   // lebar kolom tetap → bisa scroll kiri-kanan
+        TableColumn<Map<String,Object>,String> nama=kolNama();
+        t.getColumns().add(nama);
+        for(int i=0;i<hari.size();i++) t.getColumns().add(kolHari(hari.get(i),i));
+        t.getColumns().add(Ui.actCol(r->panel.mulaiEdit(Ui.str(r.get("id")),hari,jadwal),null));
+        t.setItems(FXCollections.observableArrayList(rows));
+        t.setMaxWidth(Double.MAX_VALUE);
+        t.setMaxHeight(Double.MAX_VALUE);
+        VBox.setVgrow(t,Priority.ALWAYS);   // tabel memenuhi tinggi aplikasi
+        // kolom nama menyerap sisa lebar supaya tidak ada celah kosong di kanan;
+        // kalau tempat kurang, lebar nama mentok 190 → scroll horizontal aktif
+        t.widthProperty().addListener((o,ov,w)->nama.setPrefWidth(
+            Math.max(190,w.doubleValue()-hari.size()*76-94)));
+
+        HBox kepala=new HBox(10,
+            new VBox(2,Ui.label(fmtRentang(awal,akhir),"h3"),
+                Ui.label("Jadwal mingguan · "+aktif+" pegawai aktif · "+jadwal.size()+" shift","ph-sub")),
+            Ui.spacer(),legenda(),
+            Ui.btn("‹","btn-line btn-sm",()->geser(-1)),
+            Ui.btn("›","btn-line btn-sm",()->geser(1)));
+
+        VBox banner=new VBox(2,
+            Ui.label("Atur beberapa pegawai sekaligus","fr"),
+            Ui.label("Pilih pegawai, jenis shift, dan tanggal pada panel Tambah Shift. "
+                +"Tombol Edit pada baris pegawai membuka jadwalnya minggu ini. "
+                +"Semua perubahan tersinkron otomatis ke aplikasi kasir.","ph-sub"));
+        banner.setStyle("-fx-background-color:-bg;-fx-background-radius:10;-fx-padding:10 14;");
+
+        VBox card=Ui.card(kepala,t,banner);
+        card.setSpacing(10);
+        card.setMaxWidth(Double.MAX_VALUE);
+        card.setMaxHeight(Double.MAX_VALUE);
+        VBox.setVgrow(card,Priority.ALWAYS);
+        kiri.getChildren().setAll(card);
     }
 
-    /* ==== picker pegawai: state di inner class, method bisa dipanggil dari lambda-nya sendiri ==== */
-    private final class PegawaiPicker {
-        final List<String> terpilih=new ArrayList<>();
-        final TextField cariField=new TextField();
-        final VBox daftar=new VBox(4);
-        final VBox selBox=new VBox(4);
+    /** Chip filter: satu tombol per minggu yang sudah punya jadwal (urut naik). */
+    private void renderMingguChips(){
+        mingguBox.getChildren().clear();
+        TreeSet<LocalDate> ada=new TreeSet<>();
+        Db.query("SELECT DISTINCT tanggal FROM shift WHERE is_deleted=0")
+          .forEach(m->ada.add(senin(LocalDate.parse(Ui.str(m.get("tanggal"))))));
+        if(ada.isEmpty()) return;
+        HBox chips=new HBox(6);
+        chips.setAlignment(Pos.CENTER_LEFT);
+        for(LocalDate m:ada){
+            Label c=Ui.label(fmtChip(m),"chip");
+            if(m.equals(minggu)) c.getStyleClass().add("on");
+            LocalDate tujuan=m;
+            c.setOnMouseClicked(e->{ minggu=tujuan; render(); });
+            chips.getChildren().add(c);
+        }
+        ScrollPane cp=new ScrollPane(chips);
+        cp.getStyleClass().add("scr");
+        cp.setFitToHeight(true);
+        cp.setFitToWidth(true);
+        cp.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        cp.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        cp.setPrefHeight(44);
+        cp.setMinHeight(44);
+        cp.setMaxHeight(44);
+        mingguBox.getChildren().addAll(Ui.label("Minggu dengan jadwal:","ph-sub"),cp);
+    }
 
-        PegawaiPicker(){
+    private void geser(int arah){
+        minggu=minggu.plusWeeks(arah);
+        render();
+    }
+
+    /** Senin dari tanggal d (minggu = Senin–Minggu). */
+    private static LocalDate senin(LocalDate d){
+        return d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+    }
+
+    /** Judul minggu: "29 Okt – 4 Nov 2026" (boleh lintas bulan). */
+    private String fmtRentang(LocalDate a,LocalDate b){
+        return a.getDayOfMonth()+" "+Ui.MB[a.getMonthValue()-1]+" – "
+            +b.getDayOfMonth()+" "+Ui.MB[b.getMonthValue()-1]+" "+b.getYear();
+    }
+
+    /** Label chip: "5–11 Okt" / "29 Okt – 4 Nov" (+ tahun kalau beda dari tahun ini). */
+    private String fmtChip(LocalDate m){
+        LocalDate s=m.plusDays(6);
+        String t=m.getMonth()==s.getMonth()
+            ?m.getDayOfMonth()+"–"+s.getDayOfMonth()+" "+Ui.MB[m.getMonthValue()-1]
+            :m.getDayOfMonth()+" "+Ui.MB[m.getMonthValue()-1]+" – "+s.getDayOfMonth()+" "+Ui.MB[s.getMonthValue()-1];
+        int y=LocalDate.now().getYear();
+        if(m.getYear()!=y||s.getYear()!=y) t+=" "+s.getYear();
+        return t;
+    }
+
+    private HBox legenda(){
+        Label n=Ui.label("—  tidak dijadwalkan","mut");
+        n.setStyle("-fx-font-size:11px;");
+        HBox h=new HBox(8,Ui.label("P · Pagi","bdg bdg-w"),Ui.label("S · Sore","bdg bdg-d"),n);
+        h.setAlignment(Pos.CENTER_LEFT);
+        return h;
+    }
+
+    /** Kolom nama: nama bold + "kode · level" di bawahnya (2 baris, seperti kartu pegawai). */
+    private TableColumn<Map<String,Object>,String> kolNama(){
+        TableColumn<Map<String,Object>,String> c=new TableColumn<>("Pegawai");
+        c.setPrefWidth(190); c.setMinWidth(150);
+        c.setCellValueFactory(cv->new SimpleStringProperty(Ui.str(cv.getValue().get("nama"))));
+        c.setCellFactory(col->new TableCell<>(){
+            @Override protected void updateItem(String v,boolean e){
+                super.updateItem(v,e);
+                if(e||v==null||getTableRow()==null||getTableRow().getItem()==null){ setGraphic(null); return; }
+                Map<String,Object> r=getTableRow().getItem();
+                String lvl=Ui.str(r.get("level"));
+                if(!lvl.isEmpty()) lvl=Character.toUpperCase(lvl.charAt(0))+lvl.substring(1);
+                setGraphic(new VBox(1,Ui.label(v,"fr"),Ui.label(Ui.str(r.get("kode"))+" · "+lvl,"ph-sub")));
+            }
+        });
+        return c;
+    }
+
+    /** Kolom satu hari: chip P (bdg-w) / S (bdg-d) / "—" kalau kosong. */
+    private TableColumn<Map<String,Object>,String> kolHari(String iso,int idx){
+        LocalDate d=LocalDate.parse(iso);
+        TableColumn<Map<String,Object>,String> c=new TableColumn<>(
+            DOW[d.getDayOfWeek().getValue()-1]+" "+d.getDayOfMonth()+" "+Ui.MB[d.getMonthValue()-1]);
+        c.setPrefWidth(72); c.setMinWidth(60);
+        c.setCellFactory(col->new TableCell<>(){
+            @Override protected void updateItem(String v,boolean e){
+                super.updateItem(v,e);
+                setAlignment(Pos.CENTER);
+                if(e||v==null||v.isEmpty()){
+                    Label kos=Ui.label("—","mut");
+                    kos.setStyle("-fx-font-size:11px;");
+                    setGraphic(kos);
+                    return;
+                }
+                Label l=new Label(v);
+                l.getStyleClass().addAll("bdg","P".equals(v)?"bdg-w":"bdg-d");
+                setGraphic(l);
+            }
+        });
+        c.setCellValueFactory(cv->new SimpleStringProperty(Ui.str(cv.getValue().get("d"+idx))));
+        return c;
+    }
+
+    /* ================= PANEL TAMBAH / EDIT SHIFT (kanan) ================= */
+
+    private final class PanelTambah{
+        final List<String> terpilih=new ArrayList<>();     // user_id terpilih
+        final TreeSet<String> dipilih=new TreeSet<>();     // tanggal ISO terpilih
+        String jenis="P";
+        LocalDate kalBulan=LocalDate.now().withDayOfMonth(1);
+        String editId=null, editNama=null;
+        List<String> editHari=List.of();
+
+        final Label judul=Ui.label("Tambah shift","h3");
+        final Label sub=Ui.label("Susun jadwal untuk satu atau lebih pegawai.","ph-sub");
+        final TextField cariField=new TextField();
+        final VBox hasil=new VBox(4);
+        final VBox terpilihBox=new VBox(4);
+        final Label nPeg=Ui.label("","bdg bdg-a");
+        final Label lblP1=Ui.label("P · Pagi","fr"), lblP2=Ui.label("10.00–16.30","ph-sub");
+        final Label lblS1=Ui.label("S · Sore","fr"), lblS2=Ui.label("16.30–23.00","ph-sub");
+        final VBox kartuP=new VBox(lblP1,lblP2);
+        final VBox kartuS=new VBox(lblS1,lblS2);
+        final Label lblBulanKal=Ui.label("","fr");
+        final GridPane kal=new GridPane();
+        final Label lblTanggal=Ui.label("","mut");
+        final VBox ringkasan=new VBox(2);
+        final Button btnAksi=Ui.btn("Tambahkan","btn-acc",this::simpan);
+        final DatePicker rDari=new DatePicker(), rSampai=new DatePicker();
+
+        Node node(){
             cariField.getStyleClass().add("inp");
-            cariField.setPromptText("ID / nama pegawai…");
-            cariField.textProperty().addListener((o,ov,nv)->refresh());
-            refresh();
+            cariField.setPromptText("Cari berdasarkan ID / nama…");
+            cariField.textProperty().addListener((o,ov,nv)->refreshHasil());
+            rDari.getStyleClass().add("inp");   rDari.setPrefWidth(112);   rDari.setPromptText("Dari");
+            rSampai.getStyleClass().add("inp"); rSampai.setPrefWidth(112); rSampai.setPromptText("Sampai");
+            lblBulanKal.setStyle("-fx-font-weight:bold;");
+
+            HBox jenisRow=new HBox(8,kartuP,kartuS);
+            HBox.setHgrow(kartuP,Priority.ALWAYS);
+            HBox.setHgrow(kartuS,Priority.ALWAYS);
+            kartuP.setOnMouseClicked(e->{ jenis="P"; refreshJenis(); });
+            kartuS.setOnMouseClicked(e->{ jenis="S"; refreshJenis(); });
+
+            HBox barBulan=new HBox(10,
+                Ui.btn("‹","btn-line btn-sm",()->gantiBulan(-1)),
+                Ui.spacer(),lblBulanKal,Ui.spacer(),
+                Ui.btn("›","btn-line btn-sm",()->gantiBulan(1)));
+            barBulan.setAlignment(Pos.CENTER_LEFT);
+
+            Button batal=Ui.btn("Batal","btn-line",this::reset);
+            HBox tombol=new HBox(8,batal,btnAksi);
+            HBox.setHgrow(batal,Priority.ALWAYS);
+            HBox.setHgrow(btnAksi,Priority.ALWAYS);
+            btnAksi.setMaxWidth(Double.MAX_VALUE);
+
+            VBox card=Ui.card(
+                new HBox(10,judul,Ui.spacer(),Ui.btn("×","btn-line btn-sm",this::reset)),
+                sub,
+                Ui.label("Pilih pegawai","flbl"),
+                cariField,hasil,
+                new HBox(10,Ui.label("Pegawai terpilih","flbl"),Ui.spacer(),nPeg),
+                terpilihBox,
+                Ui.label("Jenis shift","flbl"),
+                jenisRow,
+                Ui.label("Pilih rentang tanggal (dari – sampai)","flbl"),
+                new HBox(8,rDari,rSampai,Ui.btn("Pilih","btn-line btn-sm",this::pilihRentang)),
+                Ui.label("…atau klik tanggal pada kalender","ph-sub"),
+                barBulan,kalHeader(),kal,lblTanggal,ringkasan,tombol);
+            card.setPrefWidth(300);
+            card.setMinWidth(290);
+
+            ScrollPane sp=new ScrollPane(card);
+            sp.getStyleClass().add("scr");
+            sp.setFitToWidth(true);
+            sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+            sp.setPrefWidth(326);
+            sp.setMinWidth(326);
+            sp.setMaxHeight(Double.MAX_VALUE);   // panel ikut tinggi aplikasi, scroll sendiri
+            return sp;
         }
 
-        void refresh(){
-            daftar.getChildren().clear();
+        private GridPane kalHeader(){
+            GridPane g=new GridPane();
+            for(int i=0;i<7;i++){
+                ColumnConstraints cc=new ColumnConstraints();
+                cc.setPercentWidth(100.0/7);
+                g.getColumnConstraints().add(cc);
+                Label l=Ui.label(DOW[i],"mut");
+                l.setStyle("-fx-font-size:10px;-fx-font-weight:bold;");
+                l.setMaxWidth(Double.MAX_VALUE);
+                l.setAlignment(Pos.CENTER);
+                g.add(l,i,0);
+            }
+            return g;
+        }
+
+        void reset(){
+            editId=null; editNama=null; editHari=List.of();
+            terpilih.clear(); dipilih.clear(); jenis="P";
+            kalBulan=LocalDate.now().withDayOfMonth(1);
+            cariField.clear();
+            judul.setText("Tambah shift");
+            sub.setText("Susun jadwal untuk satu atau lebih pegawai.");
+            btnAksi.setText("Tambahkan");
+            refreshHasil(); refreshTerpilih(); refreshJenis(); refreshPilihan();
+        }
+
+        void mulaiEdit(String uid,List<String> hariGrid,Map<String,String> jadwal){
+            editId=uid;
+            editHari=List.copyOf(hariGrid);
+            var u=Db.query("SELECT kode,nama FROM users WHERE id=?",uid);
+            editNama=u.isEmpty()?"pegawai":Ui.str(u.get(0).get("nama"));
+            terpilih.clear(); terpilih.add(uid);
+            dipilih.clear();
+            int p=0,s=0;
+            for(String d:hariGrid){
+                String j=jadwal.get(uid+"|"+d);
+                if(j==null) continue;
+                dipilih.add(d);
+                if("P".equals(j)) p++; else s++;
+            }
+            jenis=p>=s?"P":"S";
+            if(!hariGrid.isEmpty()) kalBulan=LocalDate.parse(hariGrid.get(0)).withDayOfMonth(1);
+            judul.setText("Edit shift");
+            sub.setText("Edit jadwal "+editNama+" — minggu yang tampil di grid. "
+                +"Tanggal yang tidak dicentang akan dihapus.");
+            btnAksi.setText("Simpan Perubahan");
+            refreshHasil(); refreshTerpilih(); refreshJenis(); refreshPilihan();
+        }
+
+        private void gantiBulan(int arah){
+            kalBulan=kalBulan.plusMonths(arah);
+            refreshPilihan();
+        }
+
+        private void pilihRentang(){
+            LocalDate a=rDari.getValue(),b=rSampai.getValue();
+            if(a==null||b==null){ Toast.bad("Pilih tanggal dari & sampai dulu"); return; }
+            if(b.isBefore(a)){ Toast.bad("Tanggal sampai tidak boleh sebelum dari"); return; }
+            for(LocalDate d=a;!d.isAfter(b);d=d.plusDays(1)) dipilih.add(d.toString());
+            refreshPilihan();
+        }
+
+        /* ---- hasil pencarian pegawai ---- */
+        private void refreshHasil(){
+            hasil.getChildren().clear();
             String q="%"+cariField.getText().toLowerCase()+"%";
-            boolean any=false;
-            for(var u:Db.query("SELECT * FROM users WHERE is_deleted=0 AND level='kasir' AND (lower(nama) LIKE ? OR lower(kode) LIKE ?) ORDER BY kode",q,q)){
+            List<Map<String,Object>> daftar=Db.query("""
+                SELECT id,kode,nama FROM users
+                WHERE is_deleted=0 AND level='kasir' AND (lower(nama) LIKE ? OR lower(kode) LIKE ?)
+                ORDER BY kode""",q,q);
+            int n=0;
+            for(var u:daftar){
                 String uid=Ui.str(u.get("id"));
                 if(terpilih.contains(uid)) continue;
-                any=true;
-                daftar.getChildren().add(new HBox(10,
-                    Ui.label(Ui.str(u.get("nama"))+"  ("+u.get("kode")+")"),
-                    Ui.spacer(),
-                    Ui.btn("Pilih","btn-line btn-sm",()->{ terpilih.add(uid); refresh(); })));
+                if(n>=5){
+                    hasil.getChildren().add(Ui.label("… lainnya disembunyikan, perketik pencarian.","mut"));
+                    break;
+                }
+                hasil.getChildren().add(barisPegawai(u,false));
+                n++;
             }
-            if(!any) daftar.getChildren().add(Ui.label("Pegawai sudah dipilih / tidak ditemukan.","mut"));
-
-            selBox.getChildren().clear();
-            if(terpilih.isEmpty()) selBox.getChildren().add(Ui.label("Belum ada pegawai dipilih.","mut"));
-            for(String uid:terpilih){
-                var u=Db.query("SELECT kode,nama FROM users WHERE id=?",uid).get(0);
-                selBox.getChildren().add(new HBox(10,
-                    Ui.label(u.get("nama")+"  ("+u.get("kode")+")"),
-                    Ui.btn("Hapus","btn-line btn-sm",()->{ terpilih.remove(uid); refresh(); })));
-            }
-        }
-    }
-
-    /* ==== picker tanggal ==== */
-    private final class TanggalPicker {
-        final List<String> dates=new ArrayList<>();
-        final VBox box=new VBox(4);
-        final DatePicker dp=new DatePicker(LocalDate.now());
-
-        TanggalPicker(){
-            dp.getStyleClass().add("inp");
-            refresh();
+            if(hasil.getChildren().isEmpty())
+                hasil.getChildren().add(Ui.label("Pegawai tidak ditemukan / sudah dipilih.","mut"));
         }
 
-        void add(){
-            if(dp.getValue()==null) return;
-            String d=dp.getValue().toString();
-            if(!dates.contains(d)){ dates.add(d); dates.sort(String::compareTo); }
-            refresh();
-        }
-
-        void remove(String d){ dates.remove(d); refresh(); }
-
-        void refresh(){
-            box.getChildren().clear();
-            for(String d:dates)
-                box.getChildren().add(new HBox(10,Ui.label(Ui.fmtD(d)),
-                    Ui.btn("Hapus","btn-line btn-sm",()->remove(d))));
-            if(dates.isEmpty()) box.getChildren().add(Ui.label("Belum ada tanggal.","mut"));
-        }
-    }
-
-    private void formTambah(){
-        PegawaiPicker peg=new PegawaiPicker();
-        TanggalPicker tp=new TanggalPicker();
-        ComboBox<String> jenis=Ui.combo("P · Pagi (10:00–16:30)","S · Sore (16:30–23:00)");
-
-        Dlg.modal(AdminApp.stage,"Tambah Shift",520,dlg->{
-            VBox b=Ui.card(Ui.h3("Cari & Pilih Pegawai"),peg.cariField,peg.daftar,
-                           Ui.h3("Pegawai Terpilih"),peg.selBox);
-            VBox t=Ui.card(Ui.h3("Jenis & Tanggal Shift"),jenis,
-                new HBox(10,tp.dp,Ui.btn("Tambah Tanggal","btn-line btn-sm",tp::add)),
-                tp.box);
-            HBox btns=new HBox(10,Ui.spacer(),
-                Ui.btn("Batal","btn-line",dlg::close),
-                Ui.btn("Simpan","btn-acc",()->{
-                    if(peg.terpilih.isEmpty()){ Toast.bad("Pilih minimal satu pegawai"); return; }
-                    if(tp.dates.isEmpty()){ Toast.bad("Tambahkan minimal satu tanggal"); return; }
-                    String j=jenis.getSelectionModel().getSelectedItem().startsWith("P")?"P":"S";
-                    long now=System.currentTimeMillis();
-                    for(String uid:peg.terpilih) for(String d:tp.dates){
-                        var ex=Db.query("SELECT id FROM shift WHERE user_id=? AND tanggal=? AND is_deleted=0",uid,d);
-                        if(!ex.isEmpty())
-                            Db.exec("UPDATE shift SET jenis=?,updated_at=?,dirty=1 WHERE id=?",j,now,ex.get(0).get("id"));
-                        else
-                            Db.exec("INSERT INTO shift(id,user_id,tanggal,jenis,created_at,updated_at,is_deleted,dirty) VALUES(?,?,?,?,?,?,0,1)",
-                                Uuid.rand(),uid,d,j,now,now);
-                    }
-                    Toast.ok("Jadwal shift tersimpan"); dlg.close(); render();
+        private HBox barisPegawai(Map<String,Object> u,boolean sudah){
+            Label av=new Label(inisial(Ui.str(u.get("nama"))));
+            av.getStyleClass().addAll("avatar","avatar-sm");
+            HBox b=new HBox(8,av,
+                new VBox(1,Ui.label(Ui.str(u.get("nama")),"fr"),Ui.label(Ui.str(u.get("kode")),"ph-sub")),
+                Ui.spacer());
+            b.setAlignment(Pos.CENTER_LEFT);
+            if(sudah)
+                b.getChildren().add(Ui.btn("×","btn-line btn-sm",()->{
+                    terpilih.remove(Ui.str(u.get("id")));
+                    refreshTerpilih(); refreshHasil();
                 }));
-            btns.setAlignment(Pos.CENTER_RIGHT);
-            return new VBox(10,b,t,btns);
-        });
+            else
+                b.getChildren().add(Ui.btn("Pilih","btn-line btn-sm",()->{
+                    terpilih.add(Ui.str(u.get("id")));
+                    refreshHasil(); refreshTerpilih();
+                }));
+            return b;
+        }
+
+        private String inisial(String nama){
+            String[] p=nama.trim().split("\\s+");
+            return (p.length>=2?p[0].substring(0,1)+p[1].substring(0,1)
+                :nama.substring(0,Math.min(2,nama.length()))).toUpperCase();
+        }
+
+        /* ---- pegawai terpilih ---- */
+        private void refreshTerpilih(){
+            terpilihBox.getChildren().clear();
+            for(String uid:terpilih){
+                var u=Db.query("SELECT id,kode,nama FROM users WHERE id=?",uid);
+                if(!u.isEmpty()) terpilihBox.getChildren().add(barisPegawai(u.get(0),true));
+            }
+            if(terpilihBox.getChildren().isEmpty())
+                terpilihBox.getChildren().add(Ui.label("Belum ada pegawai dipilih.","mut"));
+            nPeg.setText(terpilih.size()+" pegawai");
+            refreshRingkasan();
+        }
+
+        /* ---- jenis shift ---- */
+        private void refreshJenis(){
+            stylJenis(kartuP,"P".equals(jenis),lblP1);
+            stylJenis(kartuS,"S".equals(jenis),lblS1);
+            refreshRingkasan();
+        }
+
+        private void stylJenis(VBox k,boolean on,Label jud){
+            k.setStyle((on
+                ?"-fx-background-color:-acc-soft;-fx-border-color:-acc;"
+                :"-fx-background-color:transparent;-fx-border-color:-line2;")
+                +"-fx-border-width:1.5;-fx-border-radius:10;-fx-background-radius:10;"
+                +"-fx-padding:8 12;-fx-spacing:1;-fx-cursor:hand;-fx-max-width:Infinity;");
+            jud.setStyle(on?"-fx-text-fill:-acc;-fx-font-weight:bold;":"-fx-text-fill:-ink;");
+        }
+
+        /* ---- kalender ---- */
+        private void refreshPilihan(){
+            refreshKal();
+            if(dipilih.isEmpty()){
+                lblTanggal.setText("Klik tanggal pada kalender untuk memilih.");
+                lblTanggal.setStyle("-fx-font-size:12px;");
+            }else{
+                lblTanggal.setText(fmtListTanggal()+" · "+dipilih.size()+" tanggal dipilih");
+                lblTanggal.setStyle("-fx-font-size:12px;-fx-text-fill:-acc;-fx-font-weight:bold;");
+            }
+            refreshRingkasan();
+        }
+
+        private void refreshKal(){
+            kal.getChildren().clear();
+            kal.getColumnConstraints().clear();
+            for(int i=0;i<7;i++){
+                ColumnConstraints cc=new ColumnConstraints();
+                cc.setPercentWidth(100.0/7);
+                kal.getColumnConstraints().add(cc);
+            }
+            lblBulanKal.setText(BLN[kalBulan.getMonthValue()-1]+" "+kalBulan.getYear());
+            int offset=kalBulan.getDayOfWeek().getValue()-1;   // Senin → kolom 0
+            int hariKe=1,baris=1;
+            while(hariKe<=kalBulan.lengthOfMonth()){
+                for(int kol=0;kol<7&&hariKe<=kalBulan.lengthOfMonth();kol++){
+                    if(baris==1&&kol<offset) continue;
+                    kal.add(dayCell(kalBulan.withDayOfMonth(hariKe)),kol,baris);
+                    hariKe++;
+                }
+                baris++;
+            }
+        }
+
+        private Label dayCell(LocalDate d){
+            String iso=d.toString();
+            Label l=new Label(String.valueOf(d.getDayOfMonth()));
+            boolean on=dipilih.contains(iso);
+            String st="-fx-alignment:center;-fx-pref-height:26;-fx-max-width:Infinity;"
+                +"-fx-background-radius:8;-fx-cursor:hand;-fx-font-size:12px;";
+            if(on) st+="-fx-background-color:-acc;-fx-text-fill:#FFFFFF;-fx-font-weight:bold;";
+            else{
+                st+="-fx-text-fill:-ink2;";
+                if(d.equals(LocalDate.now()))
+                    st+="-fx-border-color:-acc;-fx-border-radius:8;-fx-border-width:1;";
+            }
+            l.setStyle(st);
+            l.setOnMouseClicked(e->{
+                if(dipilih.contains(iso)) dipilih.remove(iso);
+                else dipilih.add(iso);
+                refreshPilihan();
+            });
+            return l;
+        }
+
+        private String fmtListTanggal(){
+            List<String> out=new ArrayList<>();
+            int n=0;
+            for(String iso:dipilih){
+                if(n>=10){ out.add("…"); break; }
+                LocalDate d=LocalDate.parse(iso);
+                out.add(d.getDayOfMonth()+" "+Ui.MB[d.getMonthValue()-1]);
+                n++;
+            }
+            return String.join(", ",out);
+        }
+
+        /* ---- ringkasan penugasan ---- */
+        private void refreshRingkasan(){
+            ringkasan.getChildren().clear();
+            ringkasan.setStyle("-fx-background-color:-ok-soft;-fx-background-radius:10;"
+                +"-fx-border-color:-ok;-fx-border-width:0 0 0 3;-fx-padding:10 12;-fx-spacing:1;");
+            if(terpilih.isEmpty()||dipilih.isEmpty()){
+                ringkasan.getChildren().add(
+                    Ui.label("Ringkasan penugasan tampil setelah pegawai & tanggal dipilih.","ph-sub"));
+                return;
+            }
+            Set<String> ada=new HashSet<>();
+            for(var r:Db.query("SELECT user_id,tanggal FROM shift WHERE is_deleted=0 AND tanggal>=? AND tanggal<=?",
+                    dipilih.first(),dipilih.last())){
+                if(terpilih.contains(Ui.str(r.get("user_id")))
+                        &&dipilih.contains(Ui.str(r.get("tanggal"))))
+                    ada.add(Ui.str(r.get("user_id"))+"|"+Ui.str(r.get("tanggal")));
+            }
+            int total=terpilih.size()*dipilih.size(), ganti=ada.size(), baru=total-ganti;
+            ringkasan.getChildren().add(Ui.label(baru+" penugasan baru","fr"));
+            ringkasan.getChildren().add(Ui.label(terpilih.size()+" pegawai × "+dipilih.size()+" tanggal · Shift "
+                +("P".equals(jenis)?"Pagi":"Sore")+".","ph-sub"));
+            if(ganti>0){
+                Label w=Ui.label(ganti+" jadwal lama akan diperbarui.","ph-sub");
+                w.setStyle("-fx-text-fill:-warn;");
+                ringkasan.getChildren().add(w);
+            }
+        }
+
+        /* ---- simpan ---- */
+        private void simpan(){
+            if(terpilih.isEmpty()){ Toast.bad("Pilih minimal satu pegawai"); return; }
+            if(dipilih.isEmpty()){ Toast.bad("Pilih tanggal pada kalender / rentang"); return; }
+            long now=System.currentTimeMillis();
+            int[] n={0};
+            Db.tx(c->{
+                try(PreparedStatement cari=c.prepareStatement("SELECT id FROM shift WHERE user_id=? AND tanggal=?");
+                    PreparedStatement up=c.prepareStatement(
+                        "UPDATE shift SET jenis=?,is_deleted=0,updated_at=?,dirty=1 WHERE id=?");
+                    PreparedStatement ins=c.prepareStatement(
+                        "INSERT INTO shift(id,user_id,tanggal,jenis,created_at,updated_at,is_deleted,dirty) VALUES(?,?,?,?,?,?,0,1)")){
+                    for(String uid:terpilih) for(String d:dipilih){
+                        cari.setString(1,uid); cari.setString(2,d);
+                        String id=null;
+                        try(var rs=cari.executeQuery()){ if(rs.next()) id=rs.getString(1); }
+                        if(id!=null){
+                            up.setString(1,jenis); up.setLong(2,now); up.setString(3,id);
+                            up.executeUpdate();
+                        }else{
+                            ins.setString(1,Uuid.rand()); ins.setString(2,uid); ins.setString(3,d);
+                            ins.setString(4,jenis); ins.setLong(5,now); ins.setLong(6,now);
+                            ins.executeUpdate();
+                        }
+                        n[0]++;
+                    }
+                }
+                if(editId!=null){
+                    try(PreparedStatement del=c.prepareStatement(
+                        "UPDATE shift SET is_deleted=1,updated_at=?,dirty=1 WHERE is_deleted=0 AND user_id=? AND tanggal=?")){
+                        for(String d:editHari){
+                            if(dipilih.contains(d)) continue;
+                            del.setLong(1,now); del.setString(2,editId); del.setString(3,d);
+                            del.addBatch();
+                        }
+                        del.executeBatch();
+                    }
+                }
+            });
+            Toast.ok(editId!=null?"Jadwal "+editNama+" diperbarui":n[0]+" penugasan shift tersimpan");
+            reset();
+            render();
+        }
     }
 }

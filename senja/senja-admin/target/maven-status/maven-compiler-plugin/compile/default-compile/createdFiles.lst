@@ -1,5 +1,6 @@
 com\senja\admin\page\Absensi.class
 com\senja\admin\page\Laporan$Penjualan$2.class
+com\senja\admin\page\Shift$PanelTambah.class
 com\senja\admin\AdminApp.class
 com\senja\admin\page\Stok$1.class
 com\senja\admin\page\Coming.class
@@ -15,15 +16,15 @@ com\senja\admin\page\Laporan$Absensi.class
 com\senja\admin\Dlg.class
 com\senja\admin\page\Home.class
 com\senja\admin\page\Kategori.class
+com\senja\admin\TabelTools.class
 com\senja\admin\page\Penjualan.class
-com\senja\admin\page\Shift$PegawaiPicker.class
 com\senja\admin\page\Laporan.class
 com\senja\admin\page\Stok.class
+com\senja\admin\page\Shift$1.class
 com\senja\admin\Toast.class
 com\senja\admin\page\Laporan$Penjualan$1.class
 com\senja\admin\page\Menu.class
 com\senja\admin\Ui$2.class
-com\senja\admin\page\Shift$TanggalPicker.class
 com\senja\admin\Ico.class
 com\senja\admin\page\Pengaturan.class
 com\senja\admin\page\Laporan$Penjualan.class
@@ -37,3 +38,4 @@ com\senja\admin\page\Pembelian.class
 com\senja\admin\page\Karyawan.class
 com\senja\admin\Dlg$Body.class
 com\senja\admin\page\Laporan$Keuangan$1.class
+com\senja\admin\page\Shift$2.class
