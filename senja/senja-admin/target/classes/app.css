@@ -65,15 +65,59 @@
 .text-area{ -fx-text-fill:-ink; -fx-prompt-text-fill:-mut; }
 .text-field, .password-field, .date-picker > .text-field{ -fx-text-fill:-ink; -fx-prompt-text-fill:-mut; }
 .date-picker > .text-field{ -fx-background-color:-card; }
-.date-picker .arrow{ -fx-background-color:-mut; }
-.combo-box-base > .arrow-button > .arrow{ -fx-background-color:-mut; }
-.date-picker .cell{ -fx-text-fill:-ink; }
-.date-picker .cell:selected > .label{ -fx-text-fill:white; }
-.date-picker-popup .label{ -fx-text-fill:-ink; }
+.date-picker .arrow, .combo-box-base > .arrow-button > .arrow{ -fx-background-color:-mut; }
 .combo-box-popup .list-view .list-cell{ -fx-text-fill:-ink; -fx-background-color:transparent; }
 .combo-box-popup .list-view .list-cell:filled:hover{ -fx-background-color:-acc-soft; }
 .combo-box-popup .list-view .list-cell:filled:selected{ -fx-background-color:-acc-soft; }
 .label{ -fx-text-fill:-ink; }
+
+/* ---- popup DatePicker (kalender) mengikuti tema senja ----
+   Popup hidup di jendela popup terpisah — TIDAK mewarisi .root.dark,
+   jadi harus dipaksa gelap saat tema dark, bukan setengah-styled.
+   Perhatikan: sel-sel kalender TIDAK dikecat .label global (rule di atas
+   lebih spesifik tapi .date-picker-popup di sini dipaksa rapi penuh). */
+.root.dark .date-picker-popup, .root.dark .date-picker-popup .label{
+  -fx-background-color:-card;
+  -fx-text-fill:-ink;
+}
+.root.dark .date-picker-popup > .month-year-pane{
+  -fx-background-color:-line;
+  -fx-text-fill:-ink;
+}
+.root.dark .date-picker-popup > .month-year-pane > .label{ -fx-text-fill:-ink; }
+.root.dark .date-picker-popup .spinner > .label{ -fx-text-fill:-ink; }
+.root.dark .date-picker-popup .spinner > .button{
+  -fx-background-color:-line2;
+  -fx-color:-line2;
+}
+.root.dark .date-picker-popup .spinner > .button > .left-arrow,
+.root.dark .date-picker-popup .spinner > .button > .right-arrow{
+  -fx-background-color:-ink2;
+}
+.root.dark .date-picker-popup > .calendar-grid{ -fx-background-color:-surface; }
+.root.dark .date-picker-popup .day-cell{
+  -fx-background-color:-card;
+  -fx-text-fill:-ink2;
+  -fx-border-color:transparent;
+}
+.root.dark .date-picker-popup .day-cell:hover{ -fx-background-color:-acc-soft; -fx-text-fill:-acc; }
+.root.dark .date-picker-popup .day-cell.selected{ -fx-background-color:-acc; -fx-text-fill:-acc-c; }
+.root.dark .date-picker-popup .day-cell.selected > .label{ -fx-text-fill:-acc-c; }
+.root.dark .date-picker-popup .previous-month, .root.dark .date-picker-popup .next-month{
+  -fx-background-color:-surface;
+  -fx-opacity:0.45;
+}
+.root.dark .date-picker-popup .today{
+  -fx-background-color:-card;
+  -fx-border-color:-acc;
+  -fx-border-radius:8;
+  -fx-text-fill:-acc;
+}
+.root.dark .date-picker-popup .today > .label{ -fx-text-fill:-acc; }
+.root.dark .date-picker-popup .day-name-cell, .root.dark .date-picker-popup .week-number-cell{
+  -fx-text-fill:-mut;
+  -fx-background-color:transparent;
+}
 .combo-box{ -fx-background-color:-card; -fx-border-color:-line; -fx-border-width:1.5; -fx-border-radius:10; -fx-background-radius:10; -fx-padding:4 6 4 10; }
 .combo-box .list-cell{ -fx-text-fill:-ink; -fx-background-color:transparent; }
 .combo-box-popup .list-view{ -fx-background-color:-card; -fx-border-color:-line; -fx-border-radius:10; }

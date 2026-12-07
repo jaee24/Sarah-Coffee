@@ -18,8 +18,8 @@ import java.util.*;
 
 /**
  * Halaman Shift versi grid mingguan.
- * Kiri: grid pegawai × hari (minggu Senin–Minggu, boleh lintas bulan; ada chip
- * filter untuk tiap minggu yang sudah punya jadwal + geser ‹ ›).
+ * Kiri: grid pegawai × hari (minggu Senin–Minggu, boleh lintas bulan; pilih
+ * minggu lewat dropdown di toolbar di samping tombol "Minggu ini" + geser ‹ ›).
  * Kanan: panel Tambah/Edit Shift — pilih beberapa pegawai, jenis, dan tanggal
  * (klik kalender atau pilih rentang dari–sampai), lalu Tambahkan.
  * Tetap memakai tabel `shift` yang sama (sync ke POS lewat flag dirty).
@@ -35,8 +35,9 @@ public class Shift implements Page {
 
     private final TextField cari=new TextField();
     private final VBox kiri=new VBox(12);
-    private final VBox mingguBox=new VBox(4);   // chip filter minggu-minggu yang sudah ada jadwalnya
     private final PanelTambah panel=new PanelTambah();
+    /** Dropdown pilih minggu di toolbar — dibuat sekali per view(), disinkronkan render(). */
+    private ComboBox<LocalDate> mingguCbRef=null;
 
     /** Minggu yang tampil di grid — selalu tanggal Senin, boleh lintas bulan. */
     private LocalDate minggu=senin(LocalDate.now());
@@ -47,11 +48,24 @@ public class Shift implements Page {
         cari.setPrefWidth(260);
         cari.textProperty().addListener((o,ov,nv)->render());
 
+        /* Dropdown pilih minggu — daftar minggu yang punya jadwal + minggu berjalan.
+         * Dipasang sekali di sini; render() tinggal menyinkronkan isinya. */
+        ComboBox<LocalDate> mingguCb=new ComboBox<>();
+        mingguCb.getStyleClass().add("inp");
+        mingguCb.setPrefWidth(170);
+        mingguCb.setButtonCell(mingguCbCell());
+        mingguCb.setCellFactory(v->mingguCbCell());
+        refreshMingguCombo(mingguCb);
+        mingguCb.valueProperty().addListener((o,ov,nv)->{
+            if(nv!=null&&!nv.equals(minggu)){ minggu=nv; render(); }
+        });
+        mingguCbRef=mingguCb;
+
         HBox toolbar=new HBox(10,cari,Ui.spacer(),
             Ui.btn("Minggu ini","btn-line btn-sm",()->{
                 minggu=senin(LocalDate.now());
                 render();
-            }));
+            }),mingguCb);
 
         HBox main=new HBox(12,kiri,panel.node());
         HBox.setHgrow(kiri,Priority.ALWAYS);
@@ -59,7 +73,7 @@ public class Shift implements Page {
 
         panel.reset();
         render();
-        return new VBox(12,toolbar,mingguBox,main);
+        return new VBox(12,toolbar,main);
     }
 
     /* ================= GRID MINGGUAN ================= */
@@ -69,7 +83,7 @@ public class Shift implements Page {
         LocalDate akhir=minggu.plusDays(6);    // Minggu — boleh beda bulan
         List<String> hari=new ArrayList<>();
         for(LocalDate d=awal;!d.isAfter(akhir);d=d.plusDays(1)) hari.add(d.toString());
-        renderMingguChips();
+        syncMingguCombo();
 
         // pegawai: kasir aktif, difilter kotak pencarian
         String q="%"+cari.getText().toLowerCase()+"%";
@@ -133,37 +147,60 @@ public class Shift implements Page {
         kiri.getChildren().setAll(card);
     }
 
-    /** Chip filter: satu tombol per minggu yang sudah punya jadwal (urut naik). */
-    private void renderMingguChips(){
-        mingguBox.getChildren().clear();
-        TreeSet<LocalDate> ada=new TreeSet<>();
-        Db.query("SELECT DISTINCT tanggal FROM shift WHERE is_deleted=0")
-          .forEach(m->ada.add(senin(LocalDate.parse(Ui.str(m.get("tanggal"))))));
-        if(ada.isEmpty()) return;
-        HBox chips=new HBox(6);
-        chips.setAlignment(Pos.CENTER_LEFT);
-        for(LocalDate m:ada){
-            Label c=Ui.label(fmtChip(m),"chip");
-            if(m.equals(minggu)) c.getStyleClass().add("on");
-            LocalDate tujuan=m;
-            c.setOnMouseClicked(e->{ minggu=tujuan; render(); });
-            chips.getChildren().add(c);
-        }
-        ScrollPane cp=new ScrollPane(chips);
-        cp.getStyleClass().add("scr");
-        cp.setFitToHeight(true);
-        cp.setFitToWidth(true);
-        cp.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        cp.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        cp.setPrefHeight(44);
-        cp.setMinHeight(44);
-        cp.setMaxHeight(44);
-        mingguBox.getChildren().addAll(Ui.label("Minggu dengan jadwal:","ph-sub"),cp);
-    }
-
     private void geser(int arah){
         minggu=minggu.plusWeeks(arah);
         render();
+    }
+
+    /* ---- dropdown pilih minggu (toolbar, di samping tombol "Minggu ini") ---- */
+
+    /** Sinkronkan isi dropdown dengan data terbaru: minggu berjalan + semua
+     *  minggu yang punya jadwal, lalu pilih kembali minggu yang tampil di grid.
+     *  Dipanggil dari render(); aman dari listener-loop karena setValue ke nilai
+     *  yang sama tidak memicu listener (dan listener memfilter !nv.equals(minggu)). */
+    private void syncMingguCombo(){
+        ComboBox<LocalDate> cb=mingguCbRef;
+        if(cb==null) return;
+        TreeSet<LocalDate> daftar=new TreeSet<>();
+        daftar.add(senin(LocalDate.now()));                      // minggu berjalan selalu tersedia
+        Db.query("SELECT DISTINCT tanggal FROM shift WHERE is_deleted=0")
+          .forEach(m->daftar.add(senin(LocalDate.parse(Ui.str(m.get("tanggal"))))));
+        cb.getItems().setAll(daftar);
+        if(!daftar.contains(minggu)){                             // minggu digeser ‹ › tanpa jadwal
+            daftar.add(minggu);
+            cb.getItems().setAll(daftar);
+        }
+        cb.setValue(minggu);
+    }
+
+    /** Isi awal dropdown saat view() dibuat. */
+    private void refreshMingguCombo(ComboBox<LocalDate> cb){
+        mingguCbRef=cb;
+        syncMingguCombo();
+    }
+
+    /** Sel combo: label "5–11 Okt" + tanda minggu berjalan "(ini)". */
+    private static ListCell<LocalDate> mingguCbCell(){
+        return new ListCell<>(){
+            @Override protected void updateItem(LocalDate d,boolean empty){
+                super.updateItem(d,empty);
+                if(empty||d==null){ setText(null); setGraphic(null); return; }
+                String t=fmtChipStatic(d);
+                if(d.equals(senin(LocalDate.now()))) t+="  (ini)";
+                setText(t);
+            }
+        };
+    }
+
+    /** Label combo "5–11 Okt" / "29 Okt – 4 Nov" (+ tahun kalau beda dari tahun ini). */
+    private static String fmtChipStatic(LocalDate m){
+        LocalDate s=m.plusDays(6);
+        String t=m.getMonth()==s.getMonth()
+            ?m.getDayOfMonth()+"–"+s.getDayOfMonth()+" "+Ui.MB[m.getMonthValue()-1]
+            :m.getDayOfMonth()+" "+Ui.MB[m.getMonthValue()-1]+" – "+s.getDayOfMonth()+" "+Ui.MB[s.getMonthValue()-1];
+        int y=LocalDate.now().getYear();
+        if(m.getYear()!=y||s.getYear()!=y) t+=" "+s.getYear();
+        return t;
     }
 
     /** Senin dari tanggal d (minggu = Senin–Minggu). */
@@ -175,17 +212,6 @@ public class Shift implements Page {
     private String fmtRentang(LocalDate a,LocalDate b){
         return a.getDayOfMonth()+" "+Ui.MB[a.getMonthValue()-1]+" – "
             +b.getDayOfMonth()+" "+Ui.MB[b.getMonthValue()-1]+" "+b.getYear();
-    }
-
-    /** Label chip: "5–11 Okt" / "29 Okt – 4 Nov" (+ tahun kalau beda dari tahun ini). */
-    private String fmtChip(LocalDate m){
-        LocalDate s=m.plusDays(6);
-        String t=m.getMonth()==s.getMonth()
-            ?m.getDayOfMonth()+"–"+s.getDayOfMonth()+" "+Ui.MB[m.getMonthValue()-1]
-            :m.getDayOfMonth()+" "+Ui.MB[m.getMonthValue()-1]+" – "+s.getDayOfMonth()+" "+Ui.MB[s.getMonthValue()-1];
-        int y=LocalDate.now().getYear();
-        if(m.getYear()!=y||s.getYear()!=y) t+=" "+s.getYear();
-        return t;
     }
 
     private HBox legenda(){
@@ -324,7 +350,7 @@ public class Shift implements Page {
                 ColumnConstraints cc=new ColumnConstraints();
                 cc.setPercentWidth(100.0/7);
                 g.getColumnConstraints().add(cc);
-                Label l=Ui.label(DOW[i],"mut");
+                Label l=Ui.label(DOW[i],"cell-l");
                 l.setStyle("-fx-font-size:10px;-fx-font-weight:bold;");
                 l.setMaxWidth(Double.MAX_VALUE);
                 l.setAlignment(Pos.CENTER);
@@ -496,13 +522,15 @@ public class Shift implements Page {
             String iso=d.toString();
             Label l=new Label(String.valueOf(d.getDayOfMonth()));
             boolean on=dipilih.contains(iso);
+            boolean today=d.equals(LocalDate.now());
             String st="-fx-alignment:center;-fx-pref-height:26;-fx-max-width:Infinity;"
                 +"-fx-background-radius:8;-fx-cursor:hand;-fx-font-size:12px;";
-            if(on) st+="-fx-background-color:-acc;-fx-text-fill:#FFFFFF;-fx-font-weight:bold;";
+            if(on) st+="-fx-background-color:-acc;-fx-text-fill:-acc-c;-fx-font-weight:bold;";
             else{
                 st+="-fx-text-fill:-ink2;";
-                if(d.equals(LocalDate.now()))
-                    st+="-fx-border-color:-acc;-fx-border-radius:8;-fx-border-width:1;";
+                if(today)
+                    st+="-fx-border-color:-acc;-fx-border-radius:8;-fx-border-width:1;"
+                        +"-fx-font-weight:bold;";
             }
             l.setStyle(st);
             l.setOnMouseClicked(e->{

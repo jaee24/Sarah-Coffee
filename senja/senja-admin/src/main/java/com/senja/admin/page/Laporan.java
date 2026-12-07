@@ -619,8 +619,8 @@ public final class Laporan {
                 jenisB.getStyleClass().addAll("bdg","bdg-w");
                 rinc.getChildren().add(new HBox(10,
                     new VBox(2,Ui.label(Ui.str(pg.get("keterangan"))),
-                              Ui.label(Ui.fmtD(Ui.str(pg.get("tanggal"))),"mut")),
-                    Ui.spacer(),jenisB,Ui.label(Ui.money(Ui.lng(pg.get("jumlah"))))));
+                              Ui.label(Ui.fmtD(Ui.str(pg.get("tanggal"))),"cell-l")),
+                    Ui.spacer(),jenisB,Ui.label(Ui.money(Ui.lng(pg.get("jumlah"))),"cell-l")));
             }
             HBox row=new HBox(12,det,rinc);
             HBox.setHgrow(det,Priority.ALWAYS);
@@ -628,8 +628,12 @@ public final class Laporan {
             return row;
         }
 
+        /** Baris detail: label keterangan + nilai uang bold mengikuti warna tema (-ink). */
         private HBox drow(String l,String val){
-            return new HBox(10,Ui.label(l),Ui.spacer(),new Label(val));
+            Label v=new Label(val);
+            v.getStyleClass().add("fr");
+            v.setStyle("-fx-font-weight:bold;-fx-text-fill:-ink;");
+            return new HBox(10,Ui.label(l),Ui.spacer(),v);
         }
     }
 }

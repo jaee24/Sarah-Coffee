@@ -11,6 +11,7 @@ com\senja\admin\page\Page.class
 com\senja\admin\page\Pengeluaran.class
 com\senja\admin\page\Laporan$Keuangan$2.class
 com\senja\admin\page\Shift.class
+com\senja\admin\page\Shift$3.class
 com\senja\admin\page\Menu$1.class
 com\senja\admin\page\Laporan$Absensi.class
 com\senja\admin\Dlg.class
