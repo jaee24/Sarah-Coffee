@@ -50,11 +50,31 @@ public final class Laporan {
         String path=f.getAbsolutePath();
         String low=path.toLowerCase();
         try{
-            if(low.endsWith(".pdf"))      PdfExporter.simpan(new File(path),rows); // PDF: render ke PDF
+            if(low.endsWith(".pdf"))      PdfExporter.simpan(new File(path),rows,tandaTangan()); // PDF: render ke PDF + tanda tangan
             else if(low.endsWith(".xlsx")) simpanXlsx(new File(path),rows);
             else                           simpanCsv(new File(path),rows);
             Toast.ok("Tersimpan: "+path);
         }catch(Exception e){ Toast.bad("Gagal ekspor: "+e.getMessage()); }
+    }
+
+    /**
+     * Data tanda tangan untuk PDF: kota diambil dari pengaturan alamat toko
+     * (segmen terakhir setelah koma, mis. "Jl. Kenanga No. 12, Yogyakarta"
+     * -> "Yogyakarta"), tanggal = hari cetak, kolom "Dibuat oleh" diisi nama
+     * admin yang login, kolom "Mengetahui" dikosongkan (diisi manual saat
+     * ditandatangani; kalau nanti ada pengaturan toko_pemilik, otomatis terpakai).
+     */
+    private static PdfExporter.TandaTangan tandaTangan(){
+        String alamat=AdminApp.pengaturanVal("toko_alamat");
+        String kota="";
+        if(alamat!=null&&alamat.contains(",")){
+            String s=alamat.substring(alamat.lastIndexOf(',')+1).trim();
+            if(!s.isBlank()&&s.length()<=24) kota=s;
+        }
+        String pemilik=AdminApp.pengaturanVal("toko_pemilik");
+        String nama=AdminApp.user==null?"":Ui.str(AdminApp.user.get("nama"));
+        return new PdfExporter.TandaTangan(kota,LocalDate.now(),nama,
+            pemilik==null||pemilik.isBlank()?null:pemilik);
     }
 
     private static void simpanCsv(File f,List<String[]> rows) throws Exception{
