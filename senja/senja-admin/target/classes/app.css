@@ -51,6 +51,29 @@
 
 .inp{ -fx-background-color:-card; -fx-border-color:-line; -fx-border-width:1.5; -fx-border-radius:10; -fx-background-radius:10; -fx-padding:7 11 7 11; -fx-font-size:13px; -fx-text-fill:-ink; }
 .inp:focused{ -fx-border-color:-acc; }
+
+/* ---- fix dark mode: isi TextArea/DatePicker & teks default ----
+   -fx-control-inner-background Modena tetap putih meski tema senja dark,
+   sehingga font krem (-ink) tidak terbaca di atasnya. Paksa ikut variabel -card,
+   samakan teks & prompt, dan buat semua Label default mengikuti tema. */
+.text-area .content{
+  -fx-background-color:-card;
+  -fx-border-radius:8;
+  -fx-text-fill:-ink;
+  -fx-prompt-text-fill:-mut;
+}
+.text-area{ -fx-text-fill:-ink; -fx-prompt-text-fill:-mut; }
+.text-field, .password-field, .date-picker > .text-field{ -fx-text-fill:-ink; -fx-prompt-text-fill:-mut; }
+.date-picker > .text-field{ -fx-background-color:-card; }
+.date-picker .arrow{ -fx-background-color:-mut; }
+.combo-box-base > .arrow-button > .arrow{ -fx-background-color:-mut; }
+.date-picker .cell{ -fx-text-fill:-ink; }
+.date-picker .cell:selected > .label{ -fx-text-fill:white; }
+.date-picker-popup .label{ -fx-text-fill:-ink; }
+.combo-box-popup .list-view .list-cell{ -fx-text-fill:-ink; -fx-background-color:transparent; }
+.combo-box-popup .list-view .list-cell:filled:hover{ -fx-background-color:-acc-soft; }
+.combo-box-popup .list-view .list-cell:filled:selected{ -fx-background-color:-acc-soft; }
+.label{ -fx-text-fill:-ink; }
 .combo-box{ -fx-background-color:-card; -fx-border-color:-line; -fx-border-width:1.5; -fx-border-radius:10; -fx-background-radius:10; -fx-padding:4 6 4 10; }
 .combo-box .list-cell{ -fx-text-fill:-ink; -fx-background-color:transparent; }
 .combo-box-popup .list-view{ -fx-background-color:-card; -fx-border-color:-line; -fx-border-radius:10; }
