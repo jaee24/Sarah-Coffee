@@ -169,9 +169,7 @@ public final class PdfExporter {
             } else if (b instanceof Judul j) {
                 butuh(40f);
                 tulis(j.teks(), MARGIN, avail, y - TITLE_S, judulFont(), TITLE_S, 0.22f, 0.29f, 0.45f, TENGAH);
-                y -= TITLE_S + 10f;
-                garis(MARGIN, y, lebar - MARGIN, y, 0.7f, 190, 190, 190);
-                y -= 8f;
+                y -= TITLE_S + 18f;
             } else if (b instanceof Section s) {
                 butuh(SECT_S + 8f);
                 y -= 4f;
