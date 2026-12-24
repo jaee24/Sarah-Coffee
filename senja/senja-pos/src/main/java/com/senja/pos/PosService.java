@@ -121,7 +121,7 @@ public final class PosService {
         Db.tx(c->{
             try(var ps=c.prepareStatement("""
                 INSERT INTO transaksi(id,kode,waktu,user_id,subtotal,diskon,diskon_kode,total,metode,dibayar,kembalian,ref,status,device_id,created_at,updated_at,is_deleted,dirty)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,1)""")){
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,1)""")){
                 ps.setString(1,trxId); ps.setString(2,kode);
                 ps.setLong(3,w.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli());
                 ps.setString(4,Ui.str(PosApp.user.get("id")));
@@ -139,7 +139,7 @@ public final class PosService {
                 long hpp=hppOf(it.pid())*it.qty();
                 try(var ps=c.prepareStatement("""
                     INSERT INTO transaksi_detail(id,transaksi_id,produk_id,nama,opsi,qty,harga,subtotal,hpp,created_at,updated_at,is_deleted,dirty)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,1)""")){
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,0,1)""")){
                     ps.setString(1,PosIds.detailId(trxId,i));
                     ps.setString(2,trxId); ps.setString(3,it.pid());
                     ps.setString(4,it.nama());
@@ -153,7 +153,7 @@ public final class PosService {
                 for(var r:Db.query("SELECT bahan_id,jumlah FROM resep WHERE produk_id=? AND is_deleted=0",it.pid())){
                     try(var ps=c.prepareStatement("""
                         INSERT INTO stok_mutasi(id,bahan_id,arah,jumlah,sumber,ref_id,keterangan,waktu,device_id,created_at,updated_at,is_deleted,dirty)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,1)""")){
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,0,1)""")){
                         ps.setString(1,PosIds.mutasiId(trxId,i,Ui.str(r.get("bahan_id"))));
                         ps.setString(2,Ui.str(r.get("bahan_id"))); ps.setString(3,"keluar");
                         ps.setDouble(4,Ui.dbl(r.get("jumlah"))*it.qty());

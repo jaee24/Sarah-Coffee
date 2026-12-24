@@ -50,7 +50,7 @@ public final class Laporan {
         String path=f.getAbsolutePath();
         String low=path.toLowerCase();
         try{
-            if(low.endsWith(".pdf"))      PdfExporter.simpan(new File(path),rows,tandaTangan()); // PDF: render ke PDF + tanda tangan
+            if(low.endsWith(".pdf"))      PdfExporter.simpan(new File(path),rows,kopSurat(),tandaTangan()); // PDF: render ke PDF + kop surat + tanda tangan
             else if(low.endsWith(".xlsx")) simpanXlsx(new File(path),rows);
             else                           simpanCsv(new File(path),rows);
             Toast.ok("Tersimpan: "+path);
@@ -58,23 +58,38 @@ public final class Laporan {
     }
 
     /**
-     * Data tanda tangan untuk PDF: kota diambil dari pengaturan alamat toko
-     * (segmen terakhir setelah koma, mis. "Jl. Kenanga No. 12, Yogyakarta"
-     * -> "Yogyakarta"), tanggal = hari cetak, kolom "Dibuat oleh" diisi nama
-     * admin yang login, kolom "Mengetahui" dikosongkan (diisi manual saat
-     * ditandatangani; kalau nanti ada pengaturan toko_pemilik, otomatis terpakai).
+     * Kop surat laporan PDF — sesuai kop resmi toko (logo kapsul + nama +
+     * alamat + Telepon + Instagram, lihat LogoKopSara.png di senja-core).
+     * Nilai bawaan = kop resmi SARA COFFE Kresek; bisa dioverride kapan saja
+     * lewat tabel pengaturan dengan kunci kop_nama, kop_alamat, kop_telp,
+     * dan kop_instagram.
+     */
+    private static PdfExporter.KopSurat kopSurat(){
+        return new PdfExporter.KopSurat(
+            settingAtau("kop_nama","SARA COFFE"),
+            settingAtau("kop_alamat","Jl. Kresek Gandaria, Kresek, Kec. Kresek, Kabupaten Tangerang, Banten 15620"),
+            settingAtau("kop_telp","0838-9642-5197"),
+            settingAtau("kop_instagram","@saracoffe.id"));
+    }
+
+    /** nilai pengaturan bila ada dan terisi, selain itu kembalikan bawaan */
+    private static String settingAtau(String k,String dflt){
+        String v=AdminApp.pengaturanVal(k);
+        return v==null||v.isBlank()?dflt:v;
+    }
+
+    /**
+     * Data tanda tangan untuk PDF: kota penerbit laporan (default "Kresek",
+     * bisa diubah lewat pengaturan toko_kota), tanggal = hari cetak lengkap
+     * dengan nama hari ("Kresek, Senin, 24 Desember 2026"), kolom "Dibuat
+     * oleh" diisi nama admin yang login, kolom "Mengetahui" diisi nama
+     * pemilik toko (default "Rizki Ananda", bisa diubah lewat toko_pemilik).
      */
     private static PdfExporter.TandaTangan tandaTangan(){
-        String alamat=AdminApp.pengaturanVal("toko_alamat");
-        String kota="";
-        if(alamat!=null&&alamat.contains(",")){
-            String s=alamat.substring(alamat.lastIndexOf(',')+1).trim();
-            if(!s.isBlank()&&s.length()<=24) kota=s;
-        }
-        String pemilik=AdminApp.pengaturanVal("toko_pemilik");
+        String kota=settingAtau("toko_kota","Kresek");
+        String pemilik=settingAtau("toko_pemilik","Rizki Ananda");
         String nama=AdminApp.user==null?"":Ui.str(AdminApp.user.get("nama"));
-        return new PdfExporter.TandaTangan(kota,LocalDate.now(),nama,
-            pemilik==null||pemilik.isBlank()?null:pemilik);
+        return new PdfExporter.TandaTangan(kota,LocalDate.now(),nama,pemilik);
     }
 
     private static void simpanCsv(File f,List<String[]> rows) throws Exception{
