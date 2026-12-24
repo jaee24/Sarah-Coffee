@@ -35,6 +35,7 @@ com\senja\admin\page\Menu$ResepEditor.class
 com\senja\admin\Ui$ComboItem.class
 com\senja\admin\page\Pembelian$RowsEditor.class
 com\senja\admin\Ui.class
+com\senja\admin\Launcher.class
 com\senja\admin\page\Pembelian.class
 com\senja\admin\page\Karyawan.class
 com\senja\admin\Dlg$Body.class

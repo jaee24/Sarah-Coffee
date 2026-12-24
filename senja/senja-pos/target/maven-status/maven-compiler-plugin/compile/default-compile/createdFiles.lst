@@ -24,6 +24,7 @@ com\senja\pos\Toast.class
 com\senja\pos\page\Transaksi$CartBox$1.class
 com\senja\pos\PosApp$PosState.class
 com\senja\pos\page\Home.class
+com\senja\pos\Launcher.class
 com\senja\pos\page\Riwayat$2.class
 com\senja\pos\page\Transaksi.class
 com\senja\pos\PosService$Disc.class

@@ -395,3 +395,10 @@ Daftar di atas adalah target fitur. Supaya kita tidak membuat endpoint duplikat 
 Kirim ZIP folder `senja-api` dan `senja-core` tanpa folder `target`, file rahasia, password, atau API key aktif. Kalau belum bisa mengirim ZIP, mulai dari struktur folder dan isi controller API yang sekarang ada.
 
 Dari kode tersebut, kita bisa menyusun matriks final setiap endpoint: sudah tersedia, perlu diperbaiki, belum tersedia, tabel yang dipakai, hak akses, dan halaman JavaFX yang memakainya. Itu yang akan menjadi daftar kerja implementasi API Senja, bukan sekadar daftar fitur umum.
+
+
+Kalau JAR dipindah ke laptop lain:
+
+Laptop itu perlu Java 17 atau lebih baru.
+Build di OS yang sama dengan laptop tujuan (misalnya Windows ke Windows), karena library JavaFX berbeda tiap OS.
+Data tidak ikut di dalam JAR. Database ada di ~/.senja/senja.db.
