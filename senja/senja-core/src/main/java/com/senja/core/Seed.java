@@ -164,9 +164,12 @@ public final class Seed {
         ins(c, "supplier", row("id", sid("SUP-03"), "kode", "SUP-03", "nama", "Segar Jaya Bakery",
                 "no_hp", "081555444333", "alamat", "Jl. Solo KM 8, Yogyakarta"));
 
-        setting(c, "toko_nama", "SARA COFFEE");
-        setting(c, "toko_alamat", "Jl. Kenanga No. 12, Yogyakarta");
-        setting(c, "toko_telp", "0812-3456-7890");
+        setting(c, "toko_nama", "SARA COFFE");
+        setting(c, "toko_alamat", "Jl. Kresek Gandaria, Kresek, Kec. Kresek, Kabupaten Tangerang, Banten 15620");
+        setting(c, "toko_telp", "0838-9642-5197");
+        setting(c, "toko_instagram", "@saracoffe.id");
+        setting(c, "toko_kota", "Kresek");
+        setting(c, "toko_pemilik", "Rizki Ananda");
         setting(c, "struk_footer", "Terima kasih sudah mampir!");
         setting(c, "theme", "light");
         setting(c, "lang", "id");

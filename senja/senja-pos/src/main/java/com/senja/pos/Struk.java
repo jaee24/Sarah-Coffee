@@ -33,9 +33,10 @@ public final class Struk {
         r.setPrefWidth(300);
         var kasir=Db.query("SELECT nama FROM users WHERE id=?",t.get("user_id"));
         r.getChildren().addAll(
-                rc(set("toko_nama","SARA COFFEE"),"rc rc-b rc-c"),
-                rc(set("toko_alamat","Jl. Kenanga No. 12, Yogyakarta"),"rc rc-c"),
-                rc(set("toko_telp","0812-3456-7890"),"rc rc-c"),
+                rc(set("toko_nama","SARA COFFE"),"rc rc-b rc-c"),
+                rc(set("toko_alamat","Jl. Kresek Gandaria, Kresek, Kec. Kresek, Kabupaten Tangerang, Banten 15620"),"rc rc-c"),
+                rc(set("toko_telp","0838-9642-5197"),"rc rc-c"),
+                rc(set("toko_instagram","Instagram: @saracoffe.id"),"rc rc-c"),
                 dash(),
                 rrow("No",Ui.str(t.get("kode"))),
                 rrow("Tanggal",Ui.fmtDT(Ui.lng(t.get("waktu")))),

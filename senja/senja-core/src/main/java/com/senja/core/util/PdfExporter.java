@@ -11,11 +11,13 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 
 /**
  * Render daftar baris ekspor halaman Laporan (List<String[]>) menjadi PDF
- * siap cetak: judul, baris label:nilai, judul section, dan tabel (header
- * abu-abu, angka rata kanan, baris TOTAL tebal) + nomor halaman.
+ * siap cetak: kop surat toko (logo + nama + alamat + garis ganda), judul,
+ * baris label:nilai, judul section, dan tabel (header abu-abu, angka rata
+ * kanan, baris TOTAL tebal) + nomor halaman.
  * Bila diberi TandaTangan, di akhir halaman terakhir digambar blok tanda
  * tangan dua kolom (Dibuat oleh / Mengetahui) yang tidak terpotong halaman.
  *
@@ -32,11 +34,22 @@ public final class PdfExporter {
     /**
      * Data blok tanda tangan di akhir laporan PDF.
      *   kota           -> kota penerbit laporan (null/kosong -> titik-titik)
-     *   tanggal        -> tanggal cetak (dicetak "Kota, 7 Desember 2026")
+     *   tanggal        -> tanggal cetak (dicetak "Kota, Senin, 7 Desember 2026")
      *   namaPembuat    -> nama admin yang mengekspor (bawah garis kiri)
      *   namaMengetahui -> nama pemilik; null/kosong -> titik-titik (diisi manual)
      */
     public record TandaTangan(String kota, LocalDate tanggal, String namaPembuat, String namaMengetahui) {}
+
+    /**
+     * Data kop surat toko di halaman pertama PDF — meniru kop resmi SARA COFFE:
+     * logo kapsul di kiri (resource /LogoKopSara.png), nama besar serif coklat,
+     * lalu alamat, telepon, dan Instagram di bawahnya, ditutup garis ganda.
+     *   nama     -> nama toko (mis. "SARA COFFE")
+     *   alamat   -> alamat lengkap (satu baris)
+     *   telepon  -> hanya nomor, dicetak "Telepon: ..."
+     *   instagram-> beserta "@", dicetak "Instagram: ..." (null/kosong -> dilewati)
+     */
+    public record KopSurat(String nama, String alamat, String telepon, String instagram) {}
 
     private static final float MARGIN  = 40f;   // tepi kiri/kanan/bawah
     private static final float TOP_Y   = 800f;  // titik mulai konten
@@ -54,6 +67,20 @@ public final class PdfExporter {
     private static final float TT_TINGGI = 130f; // tinggi total blok tanda tangan (tidak boleh terpotong)
     private static final float TT_GARIS  = 170f; // lebar garis tempat tanda tangan
     private static final float TT_SPASI  = 54f;  // ruang kosong untuk coretan tanda tangan
+
+    /* ---------- kop surat (meniru kop resmi SARA COFFE) ---------- */
+    private static final float KOP_NAMA_S = 23f;    // ukuran nama toko
+    private static final float KOP_BARIS_S = 10f;  // ukuran alamat/telepon/instagram
+    private static final float KOP_NAMA_TURUN = 28f;   // baseline nama toko dari tepi atas kop
+    private static final float KOP_GAP_BARIS = 17.5f;  // baseline nama -> baseline alamat
+    private static final float KOP_BARIS_NAIK = 14f;   // jarak antar baris kecil kop
+    private static final float KOP_LOGO_H = 84f;   // tinggi logo
+    private static final float KOP_GAP_X = 18f;     // jarak logo -> blok teks
+    private static final float KOP_GARIS_BAWAH = 28f; // jarak dasar logo -> garis ganda
+    private static final float KOP_GARIS1 = 2.2f;   // garis ganda: tebal
+    private static final float KOP_GARIS2 = 0.8f;   // garis ganda: tipis
+    private static final float KOP_GARIS_GAP = 2.2f; // jarak garis tebal -> tipis
+    private static final int COKLAT_R = 62, COKLAT_G = 39, COKLAT_B = 24; // coklat kop (#3E2718)
 
     private static final int KIRI = 0, KANAN = 1, TENGAH = 2;
 
@@ -73,14 +100,23 @@ public final class PdfExporter {
 
     /** Simpan daftar baris (format ekspor halaman Laporan) menjadi file PDF. */
     public static void simpan(File file, List<String[]> rows) throws IOException {
-        simpan(file, rows, null);
+        simpan(file, rows, null, null);
     }
 
     /** Simpan menjadi PDF + blok tanda tangan di akhir halaman terakhir. */
     public static void simpan(File file, List<String[]> rows, TandaTangan tt) throws IOException {
+        simpan(file, rows, null, tt);
+    }
+
+    /**
+     * Simpan menjadi PDF + kop surat toko di halaman pertama + blok tanda
+     * tangan di akhir halaman terakhir. kop/tt boleh null (dilewati).
+     */
+    public static void simpan(File file, List<String[]> rows, KopSurat kop, TandaTangan tt) throws IOException {
         try (PDDocument doc = new PDDocument()) {
             PdfExporter p = new PdfExporter(doc);
             p.halamanBaru();
+            if (kop != null) p.gambarKop(kop);
             p.render(parse(rows));
             if (tt != null) p.gambarTandaTangan(tt);
             if (p.cs != null) { p.cs.close(); p.cs = null; } // wajib: tutup stream sebelum save
@@ -222,13 +258,71 @@ public final class PdfExporter {
         return cek > 0;
     }
 
+    /* ================= kop surat ================= */
+
+    /**
+     * Kop surat toko di halaman pertama — meniru kop resmi SARA COFFE:
+     * logo kapsul di kiri, blok teks serif coklat di tengah area sisa
+     * (nama toko besar-tebal, lalu alamat, Telepon, Instagram), ditutup
+     * garis ganda coklat tebal+tipis selebar area konten. Konten laporan
+     * mulai digambar di bawahnya (y digeser turun).
+     */
+    private void gambarKop(KopSurat kop) throws IOException {
+        float atas = y; // titik paling atas kop (= TOP_Y halaman pertama)
+        float xKanan = lebar - MARGIN;
+
+        // logo kapsul di kiri; bila resource tidak ada, teks memakai lebar penuh
+        float teksKiri = MARGIN;
+        PDImageXObject logo = logoKop();
+        if (logo != null) {
+            float lw = KOP_LOGO_H * logo.getWidth() / logo.getHeight();
+            cs.drawImage(logo, MARGIN, atas - KOP_LOGO_H, lw, KOP_LOGO_H);
+            teksKiri = MARGIN + lw + KOP_GAP_X;
+        }
+
+        // blok teks: tengah pada area antara logo dan tepi kanan (seperti kop asli)
+        float blokW = xKanan - teksKiri;
+        tulis(kop.nama() == null ? "" : kop.nama().trim(), teksKiri, blokW, atas - KOP_NAMA_TURUN,
+                PDType1Font.TIMES_BOLD, KOP_NAMA_S, warna(COKLAT_R), warna(COKLAT_G), warna(COKLAT_B), TENGAH);
+
+        String[] baris = {
+                kop.alamat() == null ? "" : kop.alamat().trim(),
+                (kop.telepon() == null || kop.telepon().isBlank()) ? "" : "Telepon: " + kop.telepon().trim(),
+                (kop.instagram() == null || kop.instagram().isBlank()) ? "" : "Instagram: " + kop.instagram().trim()};
+        float by = atas - KOP_NAMA_TURUN - KOP_GAP_BARIS; // baseline baris kecil pertama
+        for (String s : baris) {
+            if (s.isEmpty()) continue;
+            tulis(s, teksKiri, blokW, by, PDType1Font.TIMES_ROMAN, KOP_BARIS_S,
+                    warna(COKLAT_R), warna(COKLAT_G), warna(COKLAT_B), TENGAH);
+            by -= KOP_BARIS_NAIK;
+        }
+
+        // garis ganda coklat di bawah kop (tebal di atas, tipis di bawah)
+        float garisY = atas - KOP_LOGO_H - KOP_GARIS_BAWAH;
+        garis(MARGIN, garisY, xKanan, garisY, KOP_GARIS1, COKLAT_R, COKLAT_G, COKLAT_B);
+        garis(MARGIN, garisY - KOP_GARIS_GAP, xKanan, garisY - KOP_GARIS_GAP, KOP_GARIS2, COKLAT_R, COKLAT_G, COKLAT_B);
+        y = garisY - KOP_GARIS_GAP - 20f; // konten laporan mulai di bawah kop
+    }
+
+    /** muat logo kop dari resource classpath; null bila tidak ada/gagal */
+    private PDImageXObject logoKop() {
+        try (var in = PdfExporter.class.getResourceAsStream("/LogoKopSara.png")) {
+            if (in == null) return null;
+            return PDImageXObject.createFromByteArray(doc, in.readAllBytes(), "LogoKopSara");
+        } catch (Exception e) {
+            return null; // kop tetap tercetak tanpa logo
+        }
+    }
+
+    private static float warna(int v) { return v / 255f; }
+
     /* ================= tanda tangan ================= */
 
     /**
      * Blok tanda tangan dua kolom di akhir laporan:
-     *   kanan-atas : "Kota, 7 Desember 2026"
+     *   kanan-atas : "Kota, Senin, 7 Desember 2026"
      *   kiri       : "Dibuat oleh, / Admin" — nama pembuat di bawah garis
-     *   kanan      : "Mengetahui, / Pemilik" — nama diisi manual (titik-titik)
+     *   kanan      : "Mengetahui, / Pemilik" — nama pemilik (titik-titik bila kosong)
      * Kalau sisa ruang halaman kurang, blok pindah ke halaman baru utuh
      * (tidak pernah terpotong).
      */
@@ -272,11 +366,13 @@ public final class PdfExporter {
         y -= LV_S + 4f;
     }
 
-    /** "7 Desember 2026" — nama bulan Indonesia, aman untuk font standar PDF. */
+    /** "Senin, 7 Desember 2026" — nama hari & bulan Indonesia, aman untuk font standar PDF. */
     private static String tanggalIndo(LocalDate d) {
+        String[] HARI = {"Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"};
         String[] BLN = {"Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
                 "Agustus", "September", "Oktober", "November", "Desember"};
-        return d.getDayOfMonth() + " " + BLN[d.getMonthValue() - 1] + " " + d.getYear();
+        return HARI[d.getDayOfWeek().getValue() - 1] + ", " + d.getDayOfMonth() + " "
+                + BLN[d.getMonthValue() - 1] + " " + d.getYear();
     }
 
     /* ================= primitif ================= */
