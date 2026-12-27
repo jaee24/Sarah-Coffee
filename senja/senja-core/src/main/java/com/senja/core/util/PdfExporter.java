@@ -15,9 +15,10 @@ import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 
 /**
  * Render daftar baris ekspor halaman Laporan (List<String[]>) menjadi PDF
- * siap cetak: kop surat toko (logo + nama + alamat + garis ganda), judul,
- * baris label:nilai, judul section, dan tabel (header abu-abu, angka rata
- * kanan, baris TOTAL tebal) + nomor halaman.
+ * siap cetak: kop surat toko (logo + nama + alamat + garis ganda), judul
+ * (tanpa garis pemisah di bawahnya — lihat gambarJudul), baris label:nilai,
+ * judul section, dan tabel (header abu-abu, angka rata kanan, baris TOTAL
+ * tebal) + nomor halaman.
  * Bila diberi TandaTangan, di akhir halaman terakhir digambar blok tanda
  * tangan dua kolom (Dibuat oleh / Mengetahui) yang tidak terpotong halaman.
  *
@@ -161,30 +162,44 @@ public final class PdfExporter {
     /* ================= render ================= */
 
     private void render(List<Object> blok) throws IOException {
-        float avail = 0; // dihitung per halaman di bawah
         for (Object b : blok) {
-            avail = lebar - 2 * MARGIN;
             if (b instanceof Gap) {
                 y -= GAP;
             } else if (b instanceof Judul j) {
-                butuh(40f);
-                tulis(j.teks(), MARGIN, avail, y - TITLE_S, judulFont(), TITLE_S, 0.22f, 0.29f, 0.45f, TENGAH);
-                y -= TITLE_S + 18f;
+                gambarJudul(j.teks());
             } else if (b instanceof Section s) {
                 butuh(SECT_S + 8f);
                 y -= 4f;
-                tulis(s.teks(), MARGIN, avail, y - SECT_S, tebal(), SECT_S, 0.15f, 0.15f, 0.15f, KIRI);
+                tulis(s.teks(), MARGIN, avail(), y - SECT_S, tebal(), SECT_S, 0.15f, 0.15f, 0.15f, KIRI);
                 y -= SECT_S + 4f;
             } else if (b instanceof LabelNilai lv) {
                 butuh(LV_S + 5f);
-                tulis(lv.label(), MARGIN, avail / 2, y - LV_S, reguler(), LV_S, 0.25f, 0.25f, 0.25f, KIRI);
-                tulis(lv.nilai(), lebar - MARGIN, avail / 2, y - LV_S, tebal(), LV_S, 0.10f, 0.10f, 0.10f, KANAN);
+                tulis(lv.label(), MARGIN, avail() / 2, y - LV_S, reguler(), LV_S, 0.25f, 0.25f, 0.25f, KIRI);
+                tulis(lv.nilai(), lebar - MARGIN, avail() / 2, y - LV_S, tebal(), LV_S, 0.10f, 0.10f, 0.10f, KANAN);
                 y -= LV_S + 5f;
             } else if (b instanceof Tabel t) {
                 gambarTabel(t);
             }
         }
     }
+
+    /**
+     * Judul dokumen (baris pertama ekspor, mis. "Laporan Keuangan — SARA COFFEE"):
+     * tebal, rata tengah, warna biru tua.
+     *
+     * Sengaja TANPA garis pemisah apa pun di bawah judul — permintaan pemilik
+     * toko: area antara tulisan "Laporan Keuangan" dan kata "Periode" harus
+     * bersih (sebelumnya ada satu garis tipis abu-abu di situ). Jangan
+     * menambahkan garis/underline di bawah judul kembali.
+     */
+    private void gambarJudul(String teks) throws IOException {
+        butuh(40f);
+        tulis(teks, MARGIN, avail(), y - TITLE_S, judulFont(), TITLE_S, 0.22f, 0.29f, 0.45f, TENGAH);
+        y -= TITLE_S + 18f;
+    }
+
+    /** lebar area konten (diantara margin kiri-kanan) */
+    private float avail() { return lebar - 2 * MARGIN; }
 
     private void gambarTabel(Tabel t) throws IOException {
         float avail = lebar - 2 * MARGIN;

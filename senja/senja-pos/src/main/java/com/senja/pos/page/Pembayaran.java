@@ -59,7 +59,12 @@ public class Pembayaran {
         HBox mets=new HBox(8);
         for(String m:metode){
             Button b=Ui.btn(m.toUpperCase(),"met"+(metCb.getValue().toLowerCase().startsWith(m.substring(0,1))?" on":""),()->{
-                metCb.getSelectionModel().select(m.equals("cash")?"Cash":m.equals("qris")?"QRIS":"Debit");
+                if(processing) return; // sedang memproses — abaikan ketukan ganda
+                if(m.equals("cash")){ metCb.getSelectionModel().select("Cash"); return; }
+                /* QRIS & Debit: tanpa integrasi gateway — pilih metode = langsung
+                 * tercatat lunas (bookkeeping) dan diteruskan ke layar sukses.
+                 * (tanpa re-render halaman supaya penjaga processing tetap aktif) */
+                doBayar(m,total);
             });
             b.setMaxWidth(Double.MAX_VALUE);
             HBox.setHgrow(b,Priority.ALWAYS);
@@ -84,9 +89,11 @@ public class Pembayaran {
                 new VBox(6,Ui.label("KEMBALIAN","flbl"),kembaliL));
         }else if(met.startsWith("debit")){
             ref.setPromptText("No. referensi kartu (opsional)");
-            bayarCard.getChildren().add(new VBox(6,Ui.label("REFERENSI","flbl"),ref));
+            bayarCard.getChildren().addAll(new VBox(6,Ui.label("REFERENSI","flbl"),ref),
+                Ui.label("Debit tercatat langsung lunas (pencatatan) — tanpa konfirmasi lain.","ph-sub"));
         }else{
-            bayarCard.getChildren().add(Ui.label("QRIS: tunjukkan QR statis toko / tagihan di EDC, lalu tekan Bayar setelah pembayaran berhasil dicatat.","ph-sub"));
+            bayarCard.getChildren().add(Ui.label("QRIS tercatat langsung lunas (pencatatan) — "
+                +"pilih tombol QRIS untuk meneruskan ke pembayaran berhasil.","ph-sub"));
         }
 
         /* ---- totals ---- */

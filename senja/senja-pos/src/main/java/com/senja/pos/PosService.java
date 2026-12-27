@@ -234,9 +234,19 @@ public final class PosService {
         return d==null?"L":d.substring(0,8);
     }
 
+    /** Kode transaksi lokal: nomor urut harian = MAKSIMUM nomor yang sudah
+     *  terpakai hari itu (format apa pun — server "-S-", perangkat lain, data lama)
+     *  + 1. Berbasis MAX, bukan COUNT, agar nomor tidak pernah dipakai ulang
+     *  walaupun baris transaksi dihapus, dan tidak menabrak nomor yang sudah ada. */
     private static String nextLocalKode(){
         String ds=LocalDate.now().toString().replace("-","");
-        int n=Db.query("SELECT kode FROM transaksi WHERE kode LIKE ?","TRX-"+ds+"-"+shortDev()+"-%").size();
-        return "TRX-"+ds+"-"+shortDev()+"-"+String.format("%02d",n+1);
+        String pre="TRX-"+ds+"-";
+        long maks=0;
+        for(var r:Db.query("SELECT kode FROM transaksi WHERE kode LIKE ?",pre+"%")){
+            String[] bag=Ui.str(r.get("kode")).split("-");
+            try{ maks=Math.max(maks,Long.parseLong(bag[bag.length-1])); }
+            catch(NumberFormatException ignore){ /* suffix bukan angka — lewati */ }
+        }
+        return pre+shortDev()+"-"+String.format("%03d",maks+1);
     }
 }

@@ -151,11 +151,16 @@ public class TransactionService {
     }
 
     /* ================= helpers ================= */
+    /** Nomor urut harian = MAKSIMUM nomor yang sudah terpakai hari itu (format apa
+     *  pun: "-S-", kode perangkat offline, data lama tanpa awalan) + 1. Berbasis MAX,
+     *  bukan COUNT, agar nomor tidak dipakai ulang walaupun baris dihapus dan tidak
+     *  bertabrakan dengan nomor yang sudah ada dari sumber lain. */
     private String nextKode() {
         String ds = LocalDate.now(ZONA).toString().replace("-", "");
-        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM transaksi WHERE kode LIKE ?",
-            Integer.class, "TRX-" + ds + "-S-%");
-        return "TRX-" + ds + "-S-" + String.format("%03d", (n == null ? 0 : n) + 1);
+        Long maks = jdbc.queryForObject("""
+            SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(kode,'-',-1) AS UNSIGNED)),0)
+            FROM transaksi WHERE kode LIKE ?""", Long.class, "TRX-" + ds + "-%");
+        return "TRX-" + ds + "-S-" + String.format("%03d", (maks == null ? 0 : maks) + 1);
     }
 
     private List<String> lowStockWarnings(Set<String> bahanIds) {

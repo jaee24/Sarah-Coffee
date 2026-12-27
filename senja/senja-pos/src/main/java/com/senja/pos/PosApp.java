@@ -49,7 +49,7 @@ public class PosApp extends Application {
     };
 
     @Override public void start(Stage st){
-        Db.init(); Seed.seedMasterIfEmpty();
+        Db.init(); Seed.seedMasterIfEmpty(); perbaikiPengaturanUsang();
         dark="dark".equals(pengaturan("theme"));
         stage=st; st.setTitle("SENJA — Kasir POS");
         st.setMinWidth(1024); st.setMinHeight(640);
@@ -362,6 +362,21 @@ public class PosApp extends Application {
         long now=System.currentTimeMillis();
         if(Db.exec("UPDATE pengaturan SET nilai=?,updated_at=?,dirty=1 WHERE kunci=?",v,now,k)==0)
             Db.exec("INSERT INTO pengaturan(id,kunci,nilai,created_at,updated_at,is_deleted,dirty) VALUES(?,?,?,?,?,0,1)",Uuid.rand(),k,v,now,now);
+    }
+
+    /** Tulis ulang nilai pengaturan yang masih memakai data lama (nama seed
+     *  "SENJA COFFEE", ejaan lama "SARA COFFE", alamat contoh Yogyakarta, telp
+     *  contoh) dengan data resmi toko — sekali saat aplikasi kasir dibuka;
+     *  dirty=1 agar perbaikan ikut tersinkron ke server & aplikasi admin. */
+    private static void perbaikiPengaturanUsang(){
+        gantiJikaUsang("toko_nama","SENJA COFFEE","SARA COFFEE");
+        gantiJikaUsang("toko_nama","SARA COFFE","SARA COFFEE");
+        gantiJikaUsang("toko_alamat","Jl. Kenanga No. 12, Yogyakarta",
+                "Jl. Kresek Gandaria, Kresek, Kec. Kresek, Kabupaten Tangerang, Banten 15620");
+        gantiJikaUsang("toko_telp","0812-3456-7890","0838-9642-5197");
+    }
+    private static void gantiJikaUsang(String k,String usang,String baru){
+        if(usang.equals(pengaturan(k))) setPengaturan(k,baru);
     }
     public static void setDark(boolean d){
         dark=d;

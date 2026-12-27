@@ -35,7 +35,7 @@
       <configuration>
         <transformers>
           <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-            <mainClass>com.senja.admin.Launcher</mainClass>
+            <mainClass>com.senja.pos.Launcher</mainClass>
             <manifestEntries>
               <Multi-Release>true</Multi-Release>
             </manifestEntries>
