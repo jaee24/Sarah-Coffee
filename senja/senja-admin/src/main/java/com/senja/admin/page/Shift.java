@@ -1,6 +1,7 @@
 package com.senja.admin.page;
 
 import com.senja.admin.*;
+import com.senja.core.Const;
 import com.senja.core.Db;
 import com.senja.core.Uuid;
 import javafx.beans.property.SimpleStringProperty;
@@ -22,6 +23,8 @@ import java.util.*;
  * minggu lewat dropdown di toolbar di samping tombol "Minggu ini" + geser ‹ ›).
  * Kanan: panel Tambah/Edit Shift — pilih beberapa pegawai, jenis, dan tanggal
  * (klik kalender atau pilih rentang dari–sampai), lalu Tambahkan.
+ * Toolbar: editor jam shift di samping kotak cari — jam tersimpan di tabel
+ * pengaturan (kunci shift_jam_P / shift_jam_S) dan tersinkron ke aplikasi kasir.
  * Tetap memakai tabel `shift` yang sama (sync ke POS lewat flag dirty).
  */
 public class Shift implements Page {
@@ -38,6 +41,8 @@ public class Shift implements Page {
     private final PanelTambah panel=new PanelTambah();
     /** Dropdown pilih minggu di toolbar — dibuat sekali per view(), disinkronkan render(). */
     private ComboBox<LocalDate> mingguCbRef=null;
+    /** Tombol jam shift di toolbar — disimpan agar teksnya bisa diperbarui setelah edit. */
+    private Button jamBtnRef=null;
 
     /** Minggu yang tampil di grid — selalu tanggal Senin, boleh lintas bulan. */
     private LocalDate minggu=senin(LocalDate.now());
@@ -47,6 +52,10 @@ public class Shift implements Page {
         cari.setPromptText("Cari nama / ID pegawai…");
         cari.setPrefWidth(260);
         cari.textProperty().addListener((o,ov,nv)->render());
+
+        /* Editor jam shift — menempel di samping kotak cari. */
+        Button jamBtn=Ui.btn(txtJam(),"btn-line btn-sm",this::formJam);
+        jamBtnRef=jamBtn;
 
         /* Dropdown pilih minggu — daftar minggu yang punya jadwal + minggu berjalan.
          * Dipasang sekali di sini; render() tinggal menyinkronkan isinya. */
@@ -61,7 +70,7 @@ public class Shift implements Page {
         });
         mingguCbRef=mingguCb;
 
-        HBox toolbar=new HBox(10,cari,Ui.spacer(),
+        HBox toolbar=new HBox(10,cari,jamBtn,Ui.spacer(),
             Ui.btn("Minggu ini","btn-line btn-sm",()->{
                 minggu=senin(LocalDate.now());
                 render();
@@ -72,8 +81,64 @@ public class Shift implements Page {
         VBox.setVgrow(main,Priority.ALWAYS);
 
         panel.reset();
+        panel.refreshJam();
         render();
         return new VBox(12,toolbar,main);
+    }
+
+    /* ================= EDITOR JAM SHIFT ================= */
+
+    /** Jam shift tersimpan di tabel pengaturan dengan kunci shift_jam_P /
+     *  shift_jam_S (format "HH:MM-HH:MM", mis. "10:00-16:30"); jatuh kembali
+     *  ke bawaan Const.SHIFT_HOURS bila belum pernah diubah / formatnya rusak. */
+    static String[] jamShift(String jenis){
+        String def=Const.SHIFT_HOURS.get(jenis)[0]+"-"+Const.SHIFT_HOURS.get(jenis)[1];
+        String val=AdminApp.pengaturanVal("shift_jam_"+jenis);
+        if(val==null||!val.matches("\\d{1,2}:\\d{2}-\\d{1,2}:\\d{2}")) val=def;
+        return val.split("-");
+    }
+
+    /** Label satu jenis: "10:00–16:30". */
+    static String jam(String jenis){ String[] a=jamShift(jenis); return a[0]+"–"+a[1]; }
+
+    /** Teks tombol toolbar: "Jam Shift · P 10:00–16:30 · S 16:30–23:00". */
+    private static String txtJam(){
+        return "Jam Shift · P "+jam("P")+" · S "+jam("S");
+    }
+
+    private static int keMenit(String s){ String[] p=s.split(":"); return Integer.parseInt(p[0])*60+Integer.parseInt(p[1]); }
+
+    /** Dialog edit jam shift — format HH:MM divalidasi, mulai harus sebelum selesai. */
+    private void formJam(){
+        String[] p=jamShift("P"), s=jamShift("S");
+        TextField pm=Ui.tf(p[0]), ps=Ui.tf(p[1]), sm=Ui.tf(s[0]), ss=Ui.tf(s[1]);
+        for(TextField t:new TextField[]{pm,ps,sm,ss}) t.setPrefWidth(90);
+        Dlg.modal(AdminApp.stage,"Edit Jam Shift",440,dlg->{
+            var g=Ui.grid();
+            Ui.frow(g,0,"Shift Pagi (P)",new HBox(8,pm,Ui.label("–","mut"),ps));
+            Ui.frow(g,1,"Shift Sore (S)",new HBox(8,sm,Ui.label("–","mut"),ss));
+            HBox btns=new HBox(10,Ui.spacer(),
+                Ui.btn("Batal","btn-line",dlg::close),
+                Ui.btn("Simpan","btn-acc",()->{
+                    String[] v={pm.getText().trim(),ps.getText().trim(),sm.getText().trim(),ss.getText().trim()};
+                    for(String x:v)
+                        if(!x.matches("^([01]?\\d|2[0-3]):[0-5]\\d$")){
+                            Toast.bad("Format jam harus HH:MM — contoh 10:00"); return; }
+                    if(keMenit(v[0])>=keMenit(v[1])){ Toast.bad("Jam mulai pagi harus sebelum jam selesai"); return; }
+                    if(keMenit(v[2])>=keMenit(v[3])){ Toast.bad("Jam mulai sore harus sebelum jam selesai"); return; }
+                    AdminApp.setPengaturan("shift_jam_P",v[0]+"-"+v[1]);
+                    AdminApp.setPengaturan("shift_jam_S",v[2]+"-"+v[3]);
+                    Toast.ok("Jam shift tersimpan — tersinkron otomatis ke aplikasi kasir");
+                    if(jamBtnRef!=null) jamBtnRef.setText(txtJam());
+                    panel.refreshJam();
+                    dlg.close();
+                }));
+            btns.setAlignment(Pos.CENTER_RIGHT);
+            return new VBox(10,g,
+                Ui.label("Contoh 10:00 dan 16:30. Jam ini dipakai aplikasi kasir untuk membuka "
+                    +"absen masuk (30 menit sebelum mulai) dan absen pulang (setelah selesai).","mut"),
+                btns);
+        });
     }
 
     /* ================= GRID MINGGUAN ================= */
@@ -281,8 +346,8 @@ public class Shift implements Page {
         final VBox hasil=new VBox(4);
         final VBox terpilihBox=new VBox(4);
         final Label nPeg=Ui.label("","bdg bdg-a");
-        final Label lblP1=Ui.label("P · Pagi","fr"), lblP2=Ui.label("10.00–16.30","ph-sub");
-        final Label lblS1=Ui.label("S · Sore","fr"), lblS2=Ui.label("16.30–23.00","ph-sub");
+        final Label lblP1=Ui.label("P · Pagi","fr"), lblP2=Ui.label(jam("P"),"ph-sub");
+        final Label lblS1=Ui.label("S · Sore","fr"), lblS2=Ui.label(jam("S"),"ph-sub");
         final VBox kartuP=new VBox(lblP1,lblP2);
         final VBox kartuS=new VBox(lblS1,lblS2);
         final Label lblBulanKal=Ui.label("","fr");
@@ -368,6 +433,12 @@ public class Shift implements Page {
             sub.setText("Susun jadwal untuk satu atau lebih pegawai.");
             btnAksi.setText("Tambahkan");
             refreshHasil(); refreshTerpilih(); refreshJenis(); refreshPilihan();
+        }
+
+        /** Segarkan label jam pada kartu P / S sesuai pengaturan terbaru. */
+        void refreshJam(){
+            lblP2.setText(jam("P"));
+            lblS2.setText(jam("S"));
         }
 
         void mulaiEdit(String uid,List<String> hariGrid,Map<String,String> jadwal){

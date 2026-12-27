@@ -427,7 +427,7 @@ public final class Laporan {
             DatePicker ke=new DatePicker(LocalDate.now());
             dari.getStyleClass().add("inp"); ke.getStyleClass().add("inp");
             VBox box=new VBox(12);
-            final long[] v=new long[7];
+            final long[] v=new long[9];
             final TreeMap<String,long[]> perDay=new TreeMap<>();
 
             Runnable refresh=()->{
@@ -435,7 +435,7 @@ public final class Laporan {
                 long s=dms(dari.getValue()),e=dme(ke.getValue());
                 perDay.clear();
                 for(LocalDate d=dari.getValue();!d.isAfter(ke.getValue());d=d.plusDays(1))
-                    perDay.put(d.toString(),new long[3]); // [pendapatan, hpp, pengeluaran]
+                    perDay.put(d.toString(),new long[4]); // [pendapatan, hpp, pengeluaran, pembelian]
 
                 for(var r:Db.query("""
                     SELECT strftime('%Y-%m-%d',waktu/1000,'unixepoch','localtime') day, SUM(total) p
@@ -462,17 +462,26 @@ public final class Laporan {
                     long[] a=perDay.get(Ui.str(r.get("day")));
                     if(a!=null) a[2]=Ui.lng(r.get("x"));
                 }
-                long pendapatan=0,hpp=0,peng=0;
-                for(long[] a:perDay.values()){ pendapatan+=a[0]; hpp+=a[1]; peng+=a[2]; }
+                for(var r:Db.query("""
+                    SELECT tanggal day, SUM(total) x FROM pembelian
+                    WHERE is_deleted=0 AND tanggal>=? AND tanggal<=? GROUP BY tanggal""",
+                        dari.getValue().toString(),ke.getValue().toString())){
+                    long[] a=perDay.get(Ui.str(r.get("day")));
+                    if(a!=null) a[3]=Ui.lng(r.get("x"));
+                }
+                long pendapatan=0,hpp=0,peng=0,beli=0;
+                for(long[] a:perDay.values()){ pendapatan+=a[0]; hpp+=a[1]; peng+=a[2]; beli+=a[3]; }
                 long ntrx=Ui.lng(Db.query("SELECT COUNT(*) n FROM transaksi WHERE is_deleted=0 AND waktu>=? AND waktu<?",s,e).get(0).get("n"));
                 long npeng=Ui.lng(Db.query("SELECT COUNT(*) n FROM pengeluaran WHERE is_deleted=0 AND tanggal>=? AND tanggal<=?",
                         dari.getValue().toString(),ke.getValue().toString()).get(0).get("n"));
+                long npo=Ui.lng(Db.query("SELECT COUNT(*) n FROM pembelian WHERE is_deleted=0 AND tanggal>=? AND tanggal<=?",
+                        dari.getValue().toString(),ke.getValue().toString()).get(0).get("n"));
                 v[0]=pendapatan; v[1]=hpp; v[2]=pendapatan-hpp; v[3]=peng;
-                v[4]=pendapatan-hpp-peng; v[5]=ntrx; v[6]=npeng;
+                v[4]=pendapatan-hpp-peng-beli; v[5]=ntrx; v[6]=npeng; v[7]=beli; v[8]=npo;
                 box.getChildren().setAll(
-                        kpiRow(pendapatan,hpp,pendapatan-hpp,peng,pendapatan-hpp-peng),
+                        kpiRow(pendapatan,hpp,pendapatan-hpp,peng,beli,pendapatan-hpp-peng-beli),
                         chartsRow(perDay,pendapatan,hpp),
-                        detailRow(pendapatan,hpp,peng,pendapatan-hpp-peng,ntrx,npeng,
+                        detailRow(pendapatan,hpp,peng,beli,pendapatan-hpp-peng-beli,ntrx,npeng,npo,
                                 dari.getValue().toString(),ke.getValue().toString()));
             };
             dari.valueProperty().addListener((o,ov,nv)->refresh.run());
@@ -489,15 +498,17 @@ public final class Laporan {
                     out.add(new String[]{"Total Pendapatan",String.valueOf(v[0])});
                     out.add(new String[]{"HPP Penjualan",String.valueOf(v[1])});
                     out.add(new String[]{"Laba Kotor",String.valueOf(v[2])});
-                    out.add(new String[]{"Total Pengeluaran",String.valueOf(v[3])});
+                    out.add(new String[]{"Total Pengeluaran Operasional",String.valueOf(v[3])});
+                    out.add(new String[]{"Total Pembelian Bahan Baku",String.valueOf(v[7])});
+                    out.add(new String[]{"Jumlah PO",String.valueOf(v[8])});
                     out.add(new String[]{v[4]<0?"Rugi":"Laba Bersih",String.valueOf(v[4])});
                     out.add(new String[]{"Margin Kotor",v[0]>0?String.format("%.1f%%",v[2]*100.0/v[0]):"0%"});
                     out.add(new String[]{""});
                     out.add(new String[]{"TREN HARIAN"});
-                    out.add(new String[]{"Tanggal","Pendapatan","HPP","Pengeluaran","Laba Bersih"});
+                    out.add(new String[]{"Tanggal","Pendapatan","HPP","Pengeluaran","Pembelian","Laba Bersih"});
                     perDay.forEach((day,a)->out.add(new String[]{day,
                         String.valueOf(a[0]),String.valueOf(a[1]),String.valueOf(a[2]),
-                        String.valueOf(a[0]-a[1]-a[2])}));
+                        String.valueOf(a[3]),String.valueOf(a[0]-a[1]-a[2]-a[3])}));
                     out.add(new String[]{""});
                     out.add(new String[]{"RINCIAN PENGELUARAN"});
                     out.add(new String[]{"ID","Tanggal","Keterangan","Kategori","Jenis","Jumlah"});
@@ -505,6 +516,16 @@ public final class Laporan {
                             dari.getValue().toString(),ke.getValue().toString()))
                         out.add(new String[]{Ui.str(pg.get("kode")),Ui.str(pg.get("tanggal")),Ui.str(pg.get("keterangan")),
                             Ui.str(pg.get("kategori")),Ui.str(pg.get("jenis")),String.valueOf(Ui.lng(pg.get("jumlah")))});
+                    out.add(new String[]{""});
+                    out.add(new String[]{"RINCIAN PEMBELIAN"});
+                    out.add(new String[]{"ID","Tanggal","Supplier","Total"});
+                    for(var po:Db.query("""
+                        SELECT p.kode,p.tanggal,s.nama snama,p.total FROM pembelian p
+                        LEFT JOIN supplier s ON s.id=p.supplier_id
+                        WHERE p.is_deleted=0 AND p.tanggal>=? AND p.tanggal<=? ORDER BY p.tanggal,p.kode""",
+                            dari.getValue().toString(),ke.getValue().toString()))
+                        out.add(new String[]{Ui.str(po.get("kode")),Ui.str(po.get("tanggal")),
+                            Ui.str(po.get("snama")),String.valueOf(Ui.lng(po.get("total")))});
                     ekspor("laporan-keuangan_"+dari.getValue()+"_"+ke.getValue()+".csv",out); // PDF: fix nama file (dulu "laporan-stok_")
                 }));
             refresh.run();
@@ -512,7 +533,7 @@ public final class Laporan {
         }
 
         /* ---- baris KPI ---- */
-        private HBox kpiRow(long pendapatan,long hpp,long labaKotor,long peng,long bersih){
+        private HBox kpiRow(long pendapatan,long hpp,long labaKotor,long peng,long beli,long bersih){
             Label b=new Label(Ui.money(Math.abs(bersih)));
             b.getStyleClass().add("stat-big");
             b.setStyle("-fx-text-fill:"+(bersih<0?"-bad":"-ok")+";");
@@ -523,6 +544,7 @@ public final class Laporan {
                     mini("TOTAL PENDAPATAN",Ui.money(pendapatan)),
                     mini("HPP PENJUALAN",Ui.money(hpp)),
                     mini("PENGELUARAN",Ui.money(peng)),
+                    mini("PEMBELIAN BAHAN",Ui.money(beli)),
                     laba);
             for(var n2:row.getChildren()) HBox.setHgrow(n2,Priority.ALWAYS);
             return row;
@@ -570,7 +592,7 @@ public final class Laporan {
             long bestPend=0;
             for(int i=0;i<n;i++){
                 long[] a=perDay.get(days.get(i));
-                long pend=a[0], laba=a[0]-a[1]-a[2];
+                long pend=a[0], laba=a[0]-a[1]-a[2]-a[3];
                 sPend.getData().add(new XYChart.Data<>(i,pend));
                 sLaba.getData().add(new XYChart.Data<>(i,laba));
                 if(pend>bestPend) bestPend=pend;
@@ -620,12 +642,15 @@ public final class Laporan {
         }
 
         /* ---- detail + rincian ---- */
-        private HBox detailRow(long pendapatan,long hpp,long peng,long bersih,long ntrx,long npeng,String from,String to){
+        private HBox detailRow(long pendapatan,long hpp,long peng,long beli,long bersih,long ntrx,long npeng,long npo,String from,String to){
             VBox det=Ui.card(Ui.h3("Detail Keuangan"),
                 drow("Pendapatan Penjualan ("+ntrx+" transaksi)",Ui.money(pendapatan)),
                 drow("HPP Produk Terjual","−"+Ui.money(hpp)),
                 drow("Pengeluaran ("+npeng+" entri)","−"+Ui.money(peng)),
-                drow(bersih<0?"Rugi":"Laba Bersih",(bersih<0?"−":"")+Ui.money(bersih)));
+                drow("Pembelian Bahan Baku ("+npo+" PO)","−"+Ui.money(beli)),
+                drow(bersih<0?"Rugi":"Laba Bersih",(bersih<0?"−":"")+Ui.money(bersih)),
+                Ui.label("Pembelian dihitung sebagai kas keluar pada tanggal PO; "
+                    +"bila resep produk sudah diatur, biaya bahan juga muncul di HPP.","mut"));
             VBox rinc=Ui.card(Ui.h3("Rincian Pengeluaran"));
             var pengs=Db.query("SELECT * FROM pengeluaran WHERE is_deleted=0 AND tanggal>=? AND tanggal<=? ORDER BY tanggal",from,to);
             if(pengs.isEmpty()) rinc.getChildren().add(Ui.label("Tidak ada pengeluaran pada rentang ini.","mut"));
@@ -637,9 +662,25 @@ public final class Laporan {
                               Ui.label(Ui.fmtD(Ui.str(pg.get("tanggal"))),"cell-l")),
                     Ui.spacer(),jenisB,Ui.label(Ui.money(Ui.lng(pg.get("jumlah"))),"cell-l")));
             }
-            HBox row=new HBox(12,det,rinc);
+            VBox rbeli=Ui.card(Ui.h3("Rincian Pembelian"));
+            var pos=Db.query("""
+                SELECT p.kode,p.tanggal,s.nama snama,p.total FROM pembelian p
+                LEFT JOIN supplier s ON s.id=p.supplier_id
+                WHERE p.is_deleted=0 AND p.tanggal>=? AND p.tanggal<=? ORDER BY p.tanggal,p.kode""",from,to);
+            if(pos.isEmpty()) rbeli.getChildren().add(Ui.label("Tidak ada pembelian pada rentang ini.","mut"));
+            for(var po:pos){
+                String sn=Ui.str(po.get("snama"));
+                Label poB=new Label("PO");
+                poB.getStyleClass().addAll("bdg","bdg-a");
+                rbeli.getChildren().add(new HBox(10,
+                    new VBox(2,Ui.label(sn.isEmpty()?Ui.str(po.get("kode")):Ui.str(po.get("kode"))+" · "+sn),
+                              Ui.label(Ui.fmtD(Ui.str(po.get("tanggal"))),"cell-l")),
+                    Ui.spacer(),poB,Ui.label(Ui.money(Ui.lng(po.get("total"))),"cell-l")));
+            }
+            HBox row=new HBox(12,det,rinc,rbeli);
             HBox.setHgrow(det,Priority.ALWAYS);
             HBox.setHgrow(rinc,Priority.ALWAYS);
+            HBox.setHgrow(rbeli,Priority.ALWAYS);
             return row;
         }
 

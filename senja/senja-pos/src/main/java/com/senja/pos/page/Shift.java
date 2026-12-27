@@ -33,12 +33,24 @@ public class Shift {
     }
 
     private String statusOf(String j,int nowMin){
-        int s=toMin(Const.SHIFT_HOURS.get(j)[0]), e=toMin(Const.SHIFT_HOURS.get(j)[1]);
+        String[] jam=jamShift(j);
+        int s=toMin(jam[0]), e=toMin(jam[1]);
         return nowMin<s?"Belum Dimulai":(nowMin<e?"Berlangsung":"Selesai");
+    }
+
+    /** Jam shift dari pengaturan tersinkron (kunci shift_jam_P / shift_jam_S,
+     *  format "HH:MM-HH:MM" — diatur admin di halaman Shift); fallback ke
+     *  bawaan Const.SHIFT_HOURS bila belum diatur / formatnya rusak. */
+    private String[] jamShift(String j){
+        String val=PosApp.pengaturan("shift_jam_"+j);
+        if(val==null||!val.matches("\\d{1,2}:\\d{2}-\\d{1,2}:\\d{2}"))
+            return Const.SHIFT_HOURS.get(j);
+        return val.split("-");
     }
 
     private VBox shiftCard(String j,String today,int nowMin){
         String st=statusOf(j,nowMin);
+        String[] jam=jamShift(j);
         var members=Db.query("""
             SELECT s.user_id,u.kode,u.nama FROM shift s
             JOIN users u ON u.id=s.user_id AND u.is_deleted=0
@@ -47,7 +59,7 @@ public class Shift {
             new HBox(10,Ui.h3("Shift "+j+" · "+Const.SHIFT_LABEL.get(j)),
                 Ui.spacer(),
                 Ui.label(st,"bdg "+(st.equals("Berlangsung")?"bdg-ok":st.equals("Selesai")?"bdg-d":"bdg-mut"))),
-            Ui.label(Const.SHIFT_HOURS.get(j)[0]+" – "+Const.SHIFT_HOURS.get(j)[1]
+            Ui.label(jam[0]+" – "+jam[1]
                 +"  ·  "+members.size()+" pegawai","ph-sub"));
         if(members.isEmpty()){
             c.getChildren().add(Ui.label("Tidak ada pegawai terjadwal.","mut"));
@@ -110,7 +122,8 @@ public class Shift {
         String nama=Ui.str(u.get(0).get("nama"));
         String today=LocalDate.now().toString();
         int nowMin=LocalTime.now().getHour()*60+LocalTime.now().getMinute();
-        int s=toMin(Const.SHIFT_HOURS.get(jenis)[0]), e=toMin(Const.SHIFT_HOURS.get(jenis)[1]);
+        String[] js=jamShift(jenis);
+        int s=toMin(js[0]), e=toMin(js[1]);
         var rec=Db.query("SELECT * FROM absensi WHERE user_id=? AND tanggal=? AND shift_jenis=? AND is_deleted=0",uid,today,jenis);
         String jam=LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
         long now=System.currentTimeMillis();
@@ -120,7 +133,7 @@ public class Shift {
                 Toast.bad(nama+": absen masuk sudah tercatat "+rec.get(0).get("masuk")); return;
             }
             if(nowMin<s-30){ Toast.bad("Absen masuk shift "+jenis+" dibuka pukul "+
-                    Const.SHIFT_HOURS.get(jenis)[0]+" (30 menit sebelumnya)"); return; }
+                    js[0]+" (30 menit sebelumnya)"); return; }
             if(nowMin>=e){ Toast.bad("Shift "+jenis+" sudah selesai"); return; }
             String status=nowMin>s?"terlambat":"hadir";
             if(!rec.isEmpty()){
@@ -137,7 +150,7 @@ public class Shift {
             if(!Ui.str(rec.get(0).get("pulang")).isBlank()){
                 Toast.bad(nama+": absen pulang sudah tercatat "+rec.get(0).get("pulang")); return;
             }
-            if(nowMin<e){ Toast.bad("Absen pulang shift "+jenis+" baru aktif pukul "+Const.SHIFT_HOURS.get(jenis)[1]); return; }
+            if(nowMin<e){ Toast.bad("Absen pulang shift "+jenis+" baru aktif pukul "+js[1]); return; }
             Db.exec("UPDATE absensi SET pulang=?,updated_at=?,dirty=1 WHERE id=?",jam,now,rec.get(0).get("id"));
             Toast.ok(nama+" absen pulang "+jam);
         }
